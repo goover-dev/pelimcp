@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace goover\McpServer\Models;
 
+use App\Models\Server;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,6 +37,7 @@ class McpToken extends Model
         'token_prefix',
         'token_hash',
         'user_id',
+        'server_id',
         'scopes',
         'allowed_ips',
         'rate_limit_per_minute',
@@ -53,6 +55,7 @@ class McpToken extends Model
     protected function casts(): array
     {
         return [
+            'server_id' => 'integer',
             'scopes' => 'array',
             'allowed_ips' => 'array',
             'rate_limit_per_minute' => 'integer',
@@ -66,6 +69,16 @@ class McpToken extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function server(): BelongsTo
+    {
+        return $this->belongsTo(Server::class);
+    }
+
+    public function isCustomerToken(): bool
+    {
+        return $this->server_id !== null;
     }
 
     public function auditLogs(): HasMany

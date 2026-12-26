@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace goover\McpServer\Filament\Admin\Pages;
 
 use App\Enums\TablerIcon;
+use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -18,6 +19,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use goover\McpServer\Models\McpAuditLog;
+use goover\McpServer\Models\McpServerSetting;
 use goover\McpServer\Models\McpToken;
 use goover\McpServer\Services\McpSettingsStore;
 use goover\McpServer\Services\McpTokenService;
@@ -96,6 +98,28 @@ class McpServerPage extends Page implements HasForms
                             ->maxValue(365)
                             ->required(),
                     ]),
+                Section::make(trans('pelimcp::messages.sections.customer_settings_title'))
+                    ->description(trans('pelimcp::messages.sections.customer_settings_description'))
+                    ->columns(2)
+                    ->schema([
+                        Toggle::make('allow_customer_mcp')
+                            ->label(trans('pelimcp::messages.fields.allow_customer_mcp'))
+                            ->helperText(trans('pelimcp::messages.fields.allow_customer_mcp_help')),
+                        Toggle::make('customer_enable_all_servers')
+                            ->label(trans('pelimcp::messages.fields.customer_enable_all_servers'))
+                            ->helperText(trans('pelimcp::messages.fields.customer_enable_all_servers_help')),
+                        TextInput::make('customer_max_tokens')
+                            ->label(trans('pelimcp::messages.fields.customer_max_tokens'))
+                            ->numeric()
+                            ->minValue(1)
+                            ->maxValue(50)
+                            ->required(),
+                        CheckboxList::make('customer_allowed_scopes')
+                            ->label(trans('pelimcp::messages.fields.customer_allowed_scopes'))
+                            ->options(McpSettingsStore::customerScopeLabels())
+                            ->columns(2)
+                            ->columnSpanFull(),
+                    ]),
                 Section::make(trans('pelimcp::messages.sections.tool_categories_title'))
                     ->description(trans('pelimcp::messages.sections.tool_categories_description'))
                     ->schema([
@@ -153,6 +177,36 @@ class McpServerPage extends Page implements HasForms
             ->send();
     }
 
+    public function toggleServerSetting(int $settingId): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $setting = McpServerSetting::query()->find($settingId);
+        if (! $setting instanceof McpServerSetting) {
+            return;
+        }
+
+        $setting->enabled = ! $setting->enabled;
+        $setting->save();
+
+        Notification::make()
+            ->title(trans('pelimcp::messages.notifications.server_setting_saved'))
+            ->success()
+            ->send();
+    }
+
+    public function deleteServerSetting(int $settingId): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        McpServerSetting::query()->where('id', $settingId)->delete();
+
+        Notification::make()
+            ->title(trans('pelimcp::messages.notifications.server_setting_removed'))
+            ->warning()
+            ->send();
+    }
+
     public function clearAuditLogs(): void
     {
         abort_unless(static::canAccess(), 403);
@@ -179,6 +233,18 @@ class McpServerPage extends Page implements HasForms
     }
 
     /**
+     * @return array<int, McpServerSetting>
+     */
+    public function getServerSettings(): array
+    {
+        if (! DbSchema::hasTable('mcp_server_settings')) {
+            return [];
+        }
+
+        return McpServerSetting::query()->with('server:id,name,uuid_short')->orderByDesc('id')->get()->all();
+    }
+
+    /**
      * @return array<int, McpToken>
      */
     public function getTokens(): array
@@ -187,7 +253,7 @@ class McpServerPage extends Page implements HasForms
             return [];
         }
 
-        return McpToken::query()->orderByDesc('id')->get()->all();
+        return McpToken::query()->with('server:id,name,uuid_short')->orderByDesc('id')->get()->all();
     }
 
     /**
@@ -221,6 +287,58 @@ class McpServerPage extends Page implements HasForms
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('configure_server_mcp')
+                ->label(trans('pelimcp::messages.actions.configure_server'))
+                ->icon(TablerIcon::Server)
+                ->color('info')
+                ->schema([
+                    Select::make('server_id')
+                        ->label(trans('pelimcp::messages.fields.select_server'))
+                        ->searchable()
+                        ->required()
+                        ->options(fn (): array => Server::query()
+                            ->orderBy('name')
+                            ->get(['id', 'name', 'uuid_short'])
+                            ->mapWithKeys(fn (Server $s): array => [$s->id => "{$s->name} ({$s->uuid_short})"])
+                            ->all()),
+                    Toggle::make('enabled')
+                        ->label(trans('pelimcp::messages.fields.server_mcp_enabled'))
+                        ->default(true),
+                    Toggle::make('read_only')
+                        ->label(trans('pelimcp::messages.fields.server_mcp_read_only'))
+                        ->default(false),
+                    TextInput::make('max_tokens')
+                        ->label(trans('pelimcp::messages.fields.customer_max_tokens'))
+                        ->numeric()
+                        ->minValue(1)
+                        ->maxValue(50)
+                        ->default(fn (): int => app(McpSettingsStore::class)->all()['customer_max_tokens'])
+                        ->required(),
+                    CheckboxList::make('allowed_scopes')
+                        ->label(trans('pelimcp::messages.fields.customer_allowed_scopes'))
+                        ->options(McpSettingsStore::customerScopeLabels())
+                        ->default(fn (): array => app(McpSettingsStore::class)->all()['customer_allowed_scopes'])
+                        ->columns(1),
+                ])
+                ->action(function (array $data): void {
+                    abort_unless(static::canAccess(), 403);
+
+                    McpServerSetting::query()->updateOrCreate(
+                        ['server_id' => (int) $data['server_id']],
+                        [
+                            'enabled' => (bool) ($data['enabled'] ?? true),
+                            'read_only' => (bool) ($data['read_only'] ?? false),
+                            'max_tokens' => max(1, min(50, (int) ($data['max_tokens'] ?? 5))),
+                            'allowed_scopes' => is_array($data['allowed_scopes'] ?? null) ? $data['allowed_scopes'] : null,
+                        ],
+                    );
+
+                    Notification::make()
+                        ->title(trans('pelimcp::messages.notifications.server_setting_saved'))
+                        ->success()
+                        ->send();
+                }),
+
             Action::make('create_token')
                 ->label(trans('pelimcp::messages.actions.create_token'))
                 ->icon(TablerIcon::Key)

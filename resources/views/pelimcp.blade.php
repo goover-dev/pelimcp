@@ -51,6 +51,75 @@
             <pre class="overflow-x-auto rounded-lg bg-gray-950 p-4 text-xs text-gray-100 font-mono border border-white/10">{{ $this->getClientConfigSnippet() }}</pre>
         </div>
 
+        {{-- Per-Server Customer MCP Overrides --}}
+        <div class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-semibold text-gray-950 dark:text-white">
+                        {{ trans('pelimcp::messages.sections.server_overrides_title') }}
+                    </h3>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">
+                        {{ trans('pelimcp::messages.sections.server_overrides_description') }}
+                    </p>
+                </div>
+            </div>
+
+            @php($serverSettings = $this->getServerSettings())
+            @if (count($serverSettings) === 0)
+                <p class="text-sm text-gray-500 dark:text-gray-400">
+                    {{ trans('pelimcp::messages.empty.server_overrides') }}
+                </p>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm divide-y divide-gray-200 dark:divide-white/10">
+                        <thead>
+                            <tr class="text-xs uppercase text-gray-500 dark:text-gray-400">
+                                <th class="py-2 pr-4">{{ trans('pelimcp::messages.table.server') }}</th>
+                                <th class="py-2 pr-4">{{ trans('pelimcp::messages.table.status') }}</th>
+                                <th class="py-2 pr-4">{{ trans('pelimcp::messages.table.max_tokens') }}</th>
+                                <th class="py-2 pr-4">{{ trans('pelimcp::messages.table.scopes') }}</th>
+                                <th class="py-2 text-right">{{ trans('pelimcp::messages.table.actions') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200 dark:divide-white/5">
+                            @foreach ($serverSettings as $s)
+                                <tr>
+                                    <td class="py-3 pr-4 font-medium text-gray-950 dark:text-white">
+                                        {{ $s->server?->name ?? ('Server #' . $s->server_id) }}
+                                        @if ($s->server?->uuid_short)
+                                            <span class="ml-1 font-mono text-xs text-gray-400">({{ $s->server->uuid_short }})</span>
+                                        @endif
+                                        @if ($s->read_only)
+                                            <span class="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400">RO</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-3 pr-4">
+                                        @if ($s->enabled)
+                                            <span class="rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs text-emerald-400">{{ trans('pelimcp::messages.status.active') }}</span>
+                                        @else
+                                            <span class="rounded-full bg-gray-500/20 px-2 py-0.5 text-xs text-gray-400">{{ trans('pelimcp::messages.status.disabled') }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-3 pr-4 text-xs text-gray-500 dark:text-gray-400">{{ $s->max_tokens }}</td>
+                                    <td class="py-3 pr-4 text-xs text-gray-500 dark:text-gray-400">
+                                        {{ is_array($s->allowed_scopes) ? count($s->allowed_scopes) . ' scopes' : 'Default' }}
+                                    </td>
+                                    <td class="py-3 text-right whitespace-nowrap space-x-2">
+                                        <x-filament::button size="xs" color="gray" wire:click="toggleServerSetting({{ $s->id }})">
+                                            {{ $s->enabled ? trans('pelimcp::messages.actions.disable') : trans('pelimcp::messages.actions.enable') }}
+                                        </x-filament::button>
+                                        <x-filament::button size="xs" color="danger" wire:click="deleteServerSetting({{ $s->id }})">
+                                            {{ trans('pelimcp::messages.actions.remove') }}
+                                        </x-filament::button>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+
         {{-- Scoped MCP Tokens Table --}}
         <div class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 space-y-4">
             <div class="flex items-center justify-between">
@@ -91,6 +160,13 @@
                                 <tr>
                                     <td class="py-3 pr-4 font-medium text-gray-950 dark:text-white">
                                         {{ $token->name }}
+                                        @if ($token->isCustomerToken())
+                                            <span class="ml-1 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-400">
+                                                {{ $token->server?->uuid_short ?? ('Server #' . $token->server_id) }}
+                                            </span>
+                                        @else
+                                            <span class="ml-1 rounded bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-purple-400">ADMIN</span>
+                                        @endif
                                         @if ($token->read_only)
                                             <span class="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400">RO</span>
                                         @endif

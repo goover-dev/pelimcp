@@ -117,7 +117,7 @@ class McpProtocolHandler
             ],
             'serverInfo' => [
                 'name' => 'pelimcp',
-                'version' => '1.0.1',
+                'version' => '1.1.0',
             ],
             'instructions' => 'PeliMCP — MCP Server for Pelican Panel. Use tools/list to inspect available scoped tools. Always verify server identifiers before running mutating power, console, or file write operations.',
         ];
@@ -175,6 +175,19 @@ class McpProtocolHandler
     {
         $resources = [];
 
+        if ($token->isCustomerToken()) {
+            if ($token->hasScope('servers:read')) {
+                $resources[] = [
+                    'uri' => 'pelican://server',
+                    'name' => 'Bound Server Details',
+                    'description' => 'Details, limits, and allocations for the server bound to this customer MCP token.',
+                    'mimeType' => 'application/json',
+                ];
+            }
+
+            return $resources;
+        }
+
         if ($token->hasScope('panel:read')) {
             $resources[] = [
                 'uri' => 'pelican://overview',
@@ -223,6 +236,7 @@ class McpProtocolHandler
         $uri = trim((string) ($params['uri'] ?? ''));
 
         $toolName = match ($uri) {
+            'pelican://server' => 'get_server',
             'pelican://overview' => 'panel_overview',
             'pelican://servers' => 'list_servers',
             'pelican://nodes' => 'list_nodes',

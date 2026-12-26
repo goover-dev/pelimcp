@@ -107,12 +107,14 @@ class McpEndpointController extends Controller
         return response()->json([
             'server' => [
                 'name' => 'pelimcp',
-                'version' => '1.0.1',
+                'version' => '1.1.0',
                 'protocolVersions' => McpProtocolHandler::SUPPORTED_VERSIONS,
                 'transport' => 'streamable-http',
             ],
             'status' => 'ok',
-            'readOnly' => $settings['read_only_mode'] || $token->read_only,
+            'mode' => $token->isCustomerToken() ? 'customer-server' : 'panel-admin',
+            'serverId' => $token->server_id,
+            'readOnly' => $settings['read_only_mode'] || $token->read_only || ($token->isCustomerToken() && $this->settings->isServerReadOnly((int) $token->server_id)),
             'token' => [
                 'name' => $token->name,
                 'prefix' => $token->token_prefix,

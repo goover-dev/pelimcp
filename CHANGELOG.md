@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-26
+
+### Added
+- **Customer Self-Service MCP (`/server/{id}/pelimcp`)**: Registered `ServerMcpPage` in Pelican's `server` panel so customers can connect their own AI assistants to enabled servers with strict tenant isolation, per-server token limits, copy-paste client config snippets, and per-server audit logs.
+- **Per-Server Admin Controls (`/admin/pelimcp`)**: Added `Customer Self-Service MCP` settings section (global toggle, opt-in vs. enable-for-all toggle, max tokens per server, allowed customer scopes) and `Configure Server MCP` per-server override management (enable/disable, forced read-only, max tokens, custom scope subset).
+- **Strict Customer Tenant Isolation**: Customer tokens (`server_id != null`) are permanently locked to their bound server, automatically reject cross-server requests and admin-only tools, respect server suspension, and verify live owner/subuser access on every request.
+- **7 New Server MCP Tools (24 tools total)**:
+  - `search_server_files` (`servers:files:read`)
+  - `list_server_schedules` & `create_server_schedule` (`servers:schedules`)
+  - `list_server_databases` (`servers:databases` — never exposes database passwords)
+  - `get_server_startup` & `update_server_variable` (`servers:startup` — respects `user_viewable` & `user_editable`)
+  - `list_server_allocations` (`servers:network`)
+- **Customer MCP Resource**: Added `pelican://server` resource for server-scoped customer tokens.
+
 ## [1.0.1] - 2026-12-26
 
 ### Changed

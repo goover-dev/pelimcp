@@ -12,6 +12,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Panel;
 use goover\McpServer\Filament\Admin\Pages\McpServerPage;
+use goover\McpServer\Filament\Server\Pages\ServerMcpPage;
 use goover\McpServer\Services\McpSettingsStore;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\View;
@@ -25,13 +26,17 @@ class McpServerPlugin implements Plugin, HasPluginSettings
 
     public function register(Panel $panel): void
     {
-        if ($panel->getId() !== 'admin') {
-            return;
+        if ($panel->getId() === 'admin') {
+            $panel->pages([
+                McpServerPage::class,
+            ]);
         }
 
-        $panel->pages([
-            McpServerPage::class,
-        ]);
+        if ($panel->getId() === 'server') {
+            $panel->pages([
+                ServerMcpPage::class,
+            ]);
+        }
     }
 
     public function boot(Panel $panel): void

@@ -45,6 +45,13 @@ class AuthenticateMcpToken
             return $this->jsonRpcError(403, -32003, 'Client IP address is not permitted for this MCP token.');
         }
 
+        $customerDenial = $this->tokens->validateCustomerAccess($token);
+        if ($customerDenial !== null) {
+            $this->tokens->recordAudit($token, 'auth', null, 'denied', $request->ip(), 0, $customerDenial);
+
+            return $this->jsonRpcError(403, -32003, $customerDenial);
+        }
+
         $rateKey = 'pelimcp:token:' . $token->id;
         $maxAttempts = max(5, $token->rate_limit_per_minute);
         if (RateLimiter::tooManyAttempts($rateKey, $maxAttempts)) {

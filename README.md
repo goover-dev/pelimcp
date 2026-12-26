@@ -3,7 +3,7 @@
 
   # PeliMCP
 
-  **MCP Server for Pelican Panel — scoped SHA-256 API tokens, Streamable HTTP JSON-RPC 2.0 transport, 17 tools, audit logging, and zero external Composer dependencies.**
+  **Admin & Customer MCP Server for Pelican Panel — scoped SHA-256 tokens, per-server customer self-service, Streamable HTTP JSON-RPC 2.0, 24 tools, audit logs, and zero external Composer dependencies.**
 
   [![Code Quality](https://github.com/goover-dev/pelimcp/actions/workflows/code-quality.yml/badge.svg)](https://github.com/goover-dev/pelimcp/actions/workflows/code-quality.yml)
   [![Release](https://github.com/goover-dev/pelimcp/actions/workflows/release.yml/badge.svg)](https://github.com/goover-dev/pelimcp/actions/workflows/release.yml)
@@ -29,7 +29,10 @@ Connect AI assistants and developer tools (such as **Antigravity**, **Claude Des
 
 - **Zero External Dependencies:** Pure PHP 8.3+ / Laravel implementation (`composer_packages: null`) — installs and uninstalls cleanly in under a second.
 - **Streamable HTTP JSON-RPC 2.0 Transport:** Supports MCP protocol versions `2025-03-26` and `2024-11-05` (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, single & batch requests).
-- **17 Scoped MCP Tools** across 9 toggleable categories (Panel, Servers, Power, Console, Files, Backups, Nodes, Eggs, Users).
+- **24 Scoped MCP Tools** across 13 toggleable categories (Panel, Servers, Power, Console, Files, Backups, Schedules, Databases, Startup/Variables, Network, Nodes, Eggs, Users).
+- **Dual Mode — Admin Ops + Customer Self-Service:**
+  - **Admin Panel (`/admin/pelimcp`):** Panel-wide tokens covering all servers, nodes, eggs, users, and audit logs.
+  - **Customer Server Panel (`/server/{id}/pelimcp`):** Opt-in per server (or enabled globally). Customers generate their own server-locked tokens with strict tenant isolation — cross-server requests and admin tools are blocked, server suspension immediately blocks access, and owner/subuser membership is verified live on every call.
 - **MCP Resources & Ops Prompts:** Direct `pelican://` JSON resources (`overview`, `servers`, `nodes`, `eggs`) and built-in prompts (`diagnose-server`, `panel-health-check`).
 - **Security by Design:**
   - Tokens (`pmcp_...`) are stored exclusively as **SHA-256 hashes** (`hash_equals` constant-time verification) and shown once on creation.
@@ -104,10 +107,17 @@ curl -sS -X POST "https://panel.example.com/api/mcp" \
 | **Power** | `send_power_action` | `servers:power` | Yes | Send `start`, `stop`, `restart`, or `kill` signal |
 | **Console** | `send_console_command` | `servers:console` | Yes | Execute a console command on a running server |
 | **Files** | `list_server_files` | `servers:files:read` | No | List files/directories inside `/home/container` |
+| **Files** | `search_server_files` | `servers:files:read` | No | Search files by name inside `/home/container` |
 | **Files** | `read_server_file` | `servers:files:read` | No | Read text/config/log file (max 512 KiB) |
 | **Files** | `write_server_file` | `servers:files:write` | Yes | Write or update a text/config file (max 512 KiB) |
 | **Backups** | `list_server_backups` | `servers:backups` | No | List recorded server backups |
 | **Backups** | `create_server_backup` | `servers:backups` | Yes | Trigger a new server backup via Wings |
+| **Schedules** | `list_server_schedules` | `servers:schedules` | No | List server cron schedules & tasks |
+| **Schedules** | `create_server_schedule` | `servers:schedules` | Yes | Create a new cron schedule on a server |
+| **Databases** | `list_server_databases` | `servers:databases` | No | List server databases (host/port/name/user — no passwords) |
+| **Startup** | `get_server_startup` | `servers:startup` | No | Inspect startup command, image & viewable variables |
+| **Startup** | `update_server_variable` | `servers:startup` | Yes | Update a user-editable Egg environment variable |
+| **Network** | `list_server_allocations` | `servers:network` | No | List server IP/port allocations & primary flag |
 | **Nodes** | `list_nodes` | `nodes:read` | No | List all Wings nodes & capacity (no daemon tokens) |
 | **Nodes** | `get_node` | `nodes:read` | No | Detailed node capacity & allocation counts |
 | **Eggs** | `list_eggs` | `eggs:read` | No | List installed Pelican Eggs & server counts |

@@ -28,6 +28,7 @@ class McpAuditLog extends Model
 
     protected $fillable = [
         'mcp_token_id',
+        'server_id',
         'token_name',
         'method',
         'tool_name',
@@ -41,6 +42,7 @@ class McpAuditLog extends Model
     protected function casts(): array
     {
         return [
+            'server_id' => 'integer',
             'duration_ms' => 'integer',
             'created_at' => 'datetime',
         ];

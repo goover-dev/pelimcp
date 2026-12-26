@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace goover\McpServer\Services;
 
+use App\Models\Server;
+use App\Models\Subuser;
+use App\Models\User;
 use goover\McpServer\Models\McpAuditLog;
 use goover\McpServer\Models\McpToken;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 
 class McpTokenService
 {
     public const TOKEN_PREFIX = 'pmcp_';
 
     /**
-     * Generate a new scoped MCP token and store only its SHA-256 hash.
+     * Generate a new scoped MCP token (panel-wide if $serverId is null, or customer server-scoped).
      *
      * @param array<int, string> $scopes
      * @param array<int, string>|null $allowedIps
@@ -28,24 +32,39 @@ class McpTokenService
         ?int $expiresInDays = null,
         ?int $rateLimitPerMinute = null,
         ?array $allowedIps = null,
+        ?int $serverId = null,
     ): array {
+        $settings = app(McpSettingsStore::class);
+
+        if ($serverId !== null) {
+            $maxTokens = $settings->maxTokensForServer($serverId);
+            $existing = McpToken::query()->where('server_id', $serverId)->count();
+            if ($existing >= $maxTokens) {
+                throw new RuntimeException("Maximum number of MCP tokens ({$maxTokens}) reached for this server.");
+            }
+            $permittedPool = $settings->allowedScopesForServer($serverId);
+        } else {
+            $permittedPool = McpSettingsStore::ALL_SCOPES;
+        }
+
         $plainText = self::TOKEN_PREFIX . bin2hex(random_bytes(32));
         $prefix = substr($plainText, 0, 12);
         $hash = hash('sha256', $plainText);
 
-        $validScopes = array_values(array_intersect(McpSettingsStore::ALL_SCOPES, $scopes));
+        $validScopes = array_values(array_intersect($permittedPool, $scopes));
         if ($validScopes === []) {
-            $validScopes = ['panel:read', 'servers:read'];
+            $validScopes = $serverId !== null ? ['servers:read'] : ['panel:read', 'servers:read'];
         }
 
         $cleanIps = $this->normalizeIpList($allowedIps);
-        $defaultRate = app(McpSettingsStore::class)->all()['default_rate_limit'];
+        $defaultRate = $settings->all()['default_rate_limit'];
 
         $token = McpToken::query()->create([
             'name' => trim($name),
             'token_prefix' => $prefix,
             'token_hash' => $hash,
             'user_id' => $userId,
+            'server_id' => $serverId,
             'scopes' => $validScopes,
             'allowed_ips' => $cleanIps === [] ? null : $cleanIps,
             'rate_limit_per_minute' => max(5, min(1000, $rateLimitPerMinute ?? $defaultRate)),
@@ -91,6 +110,48 @@ class McpTokenService
         }
 
         return $token;
+    }
+
+    /**
+     * Validate live tenant access for a customer server-scoped token.
+     * Returns null if allowed, or a denial reason string if blocked.
+     */
+    public function validateCustomerAccess(McpToken $token): ?string
+    {
+        if (! $token->isCustomerToken()) {
+            return null;
+        }
+
+        $server = Server::query()->find($token->server_id);
+        if (! $server instanceof Server) {
+            return 'Target server no longer exists.';
+        }
+
+        $settings = app(McpSettingsStore::class);
+        if (! $settings->isServerEnabledForCustomer($server)) {
+            return 'Customer MCP access is disabled for this server or the server is suspended.';
+        }
+
+        // Verify token owner still has access to this server
+        if ($token->user_id !== null) {
+            $user = User::query()->find($token->user_id);
+            if (! $user instanceof User) {
+                return 'Token owner account no longer exists.';
+            }
+
+            $isAdmin = method_exists($user, 'isAdmin') && $user->isAdmin();
+            $isOwner = (int) $server->owner_id === (int) $user->id;
+            $isSubuser = ! $isOwner && ! $isAdmin && Subuser::query()
+                ->where('server_id', $server->id)
+                ->where('user_id', $user->id)
+                ->exists();
+
+            if (! $isAdmin && ! $isOwner && ! $isSubuser) {
+                return 'Token owner no longer has access to this server.';
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -140,6 +201,7 @@ class McpTokenService
 
         McpAuditLog::query()->create([
             'mcp_token_id' => $token?->id,
+            'server_id' => $token?->server_id,
             'token_name' => $token?->name,
             'method' => substr($method, 0, 64),
             'tool_name' => $toolName !== null ? substr($toolName, 0, 100) : null,
@@ -150,7 +212,6 @@ class McpTokenService
             'created_at' => Carbon::now(),
         ]);
 
-        // Opportunistic retention cleanup (1% of requests)
         if (random_int(1, 100) === 1) {
             McpAuditLog::query()
                 ->where('created_at', '<', Carbon::now()->subDays($settings['audit_retention_days']))

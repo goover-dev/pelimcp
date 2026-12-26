@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace goover\McpServer\Services;
 
 use App\Models\Backup;
+use App\Models\Database;
 use App\Models\Egg;
 use App\Models\Node;
 use App\Models\Plugin;
+use App\Models\Schedule;
 use App\Models\Server;
+use App\Models\ServerVariable;
 use App\Models\User;
 use App\Repositories\Daemon\DaemonBackupRepository;
 use App\Repositories\Daemon\DaemonFileRepository;
@@ -30,21 +33,33 @@ class McpToolRegistry
     ) {}
 
     /**
-     * Return all tools permitted for the given token and global settings.
+     * Return all tools permitted for the given token and global/server settings.
      *
      * @return array<int, array<string, mixed>>
      */
     public function listForToken(McpToken $token): array
     {
         $global = $this->settings->all();
-        $isReadOnly = $global['read_only_mode'] || $token->read_only;
+        $isCustomer = $token->isCustomerToken();
+        $isReadOnly = $global['read_only_mode']
+            || $token->read_only
+            || ($isCustomer && $this->settings->isServerReadOnly((int) $token->server_id));
+        $serverAllowedScopes = $isCustomer
+            ? $this->settings->allowedScopesForServer((int) $token->server_id)
+            : McpSettingsStore::ALL_SCOPES;
 
         $visible = [];
         foreach ($this->definitions() as $tool) {
+            if ($isCustomer && $tool['admin_only']) {
+                continue;
+            }
             if (! in_array($tool['category'], $global['enabled_categories'], true)) {
                 continue;
             }
             if (! $token->hasScope($tool['scope'])) {
+                continue;
+            }
+            if ($isCustomer && ! in_array($tool['scope'], $serverAllowedScopes, true)) {
                 continue;
             }
             if ($isReadOnly && $tool['mutating']) {
@@ -67,16 +82,15 @@ class McpToolRegistry
     }
 
     /**
-     * Execute a named tool after enforcing category, scope, and read-only checks.
+     * Execute a named tool after enforcing tenant, category, scope, and read-only checks.
      *
      * @param array<string, mixed> $arguments
      * @return array{data: mixed, summary: string}
      */
     public function execute(string $name, array $arguments, McpToken $token): array
     {
-        $definitions = $this->definitions();
         $tool = null;
-        foreach ($definitions as $candidate) {
+        foreach ($this->definitions() as $candidate) {
             if ($candidate['name'] === $name) {
                 $tool = $candidate;
 
@@ -88,6 +102,11 @@ class McpToolRegistry
             throw new InvalidArgumentException("Unknown MCP tool: {$name}");
         }
 
+        $isCustomer = $token->isCustomerToken();
+        if ($isCustomer && $tool['admin_only']) {
+            throw new RuntimeException("Tool '{$name}' requires a panel-wide admin MCP token.");
+        }
+
         $global = $this->settings->all();
         if (! in_array($tool['category'], $global['enabled_categories'], true)) {
             throw new RuntimeException("Tool category '{$tool['category']}' is disabled by an administrator.");
@@ -97,23 +116,41 @@ class McpToolRegistry
             throw new RuntimeException("Token lacks required scope '{$tool['scope']}' for tool '{$name}'.");
         }
 
-        if (($global['read_only_mode'] || $token->read_only) && $tool['mutating']) {
+        if ($isCustomer) {
+            $serverAllowed = $this->settings->allowedScopesForServer((int) $token->server_id);
+            if (! in_array($tool['scope'], $serverAllowed, true)) {
+                throw new RuntimeException("Scope '{$tool['scope']}' is not permitted for customer MCP tokens on this server.");
+            }
+        }
+
+        $isReadOnly = $global['read_only_mode']
+            || $token->read_only
+            || ($isCustomer && $this->settings->isServerReadOnly((int) $token->server_id));
+
+        if ($isReadOnly && $tool['mutating']) {
             throw new RuntimeException("Tool '{$name}' is blocked because Read-Only mode is active.");
         }
 
         return match ($name) {
             'panel_overview' => $this->toolPanelOverview(),
             'get_mcp_audit_logs' => $this->toolGetAuditLogs($arguments),
-            'list_servers' => $this->toolListServers($arguments),
-            'get_server' => $this->toolGetServer($arguments),
-            'get_server_resources' => $this->toolGetServerResources($arguments),
-            'send_power_action' => $this->toolSendPowerAction($arguments),
-            'send_console_command' => $this->toolSendConsoleCommand($arguments),
-            'list_server_files' => $this->toolListServerFiles($arguments),
-            'read_server_file' => $this->toolReadServerFile($arguments),
-            'write_server_file' => $this->toolWriteServerFile($arguments),
-            'list_server_backups' => $this->toolListServerBackups($arguments),
-            'create_server_backup' => $this->toolCreateServerBackup($arguments),
+            'list_servers' => $this->toolListServers($arguments, $token),
+            'get_server' => $this->toolGetServer($arguments, $token),
+            'get_server_resources' => $this->toolGetServerResources($arguments, $token),
+            'send_power_action' => $this->toolSendPowerAction($arguments, $token),
+            'send_console_command' => $this->toolSendConsoleCommand($arguments, $token),
+            'list_server_files' => $this->toolListServerFiles($arguments, $token),
+            'search_server_files' => $this->toolSearchServerFiles($arguments, $token),
+            'read_server_file' => $this->toolReadServerFile($arguments, $token),
+            'write_server_file' => $this->toolWriteServerFile($arguments, $token),
+            'list_server_backups' => $this->toolListServerBackups($arguments, $token),
+            'create_server_backup' => $this->toolCreateServerBackup($arguments, $token),
+            'list_server_schedules' => $this->toolListServerSchedules($arguments, $token),
+            'create_server_schedule' => $this->toolCreateServerSchedule($arguments, $token),
+            'list_server_databases' => $this->toolListServerDatabases($arguments, $token),
+            'get_server_startup' => $this->toolGetServerStartup($arguments, $token),
+            'update_server_variable' => $this->toolUpdateServerVariable($arguments, $token),
+            'list_server_allocations' => $this->toolListServerAllocations($arguments, $token),
             'list_nodes' => $this->toolListNodes(),
             'get_node' => $this->toolGetNode($arguments),
             'list_eggs' => $this->toolListEggs($arguments),
@@ -128,6 +165,7 @@ class McpToolRegistry
      *     name: string,
      *     category: string,
      *     scope: string,
+     *     admin_only: bool,
      *     mutating: bool,
      *     destructive: bool,
      *     idempotent: bool,
@@ -142,19 +180,18 @@ class McpToolRegistry
                 'name' => 'panel_overview',
                 'category' => 'panel',
                 'scope' => 'panel:read',
+                'admin_only' => true,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
                 'description' => 'Get a high-level summary of the Pelican Panel (server, node, egg, user counts, active plugins, PHP & Laravel versions).',
-                'inputSchema' => [
-                    'type' => 'object',
-                    'properties' => (object) [],
-                ],
+                'inputSchema' => ['type' => 'object', 'properties' => (object) []],
             ],
             [
                 'name' => 'get_mcp_audit_logs',
                 'category' => 'panel',
                 'scope' => 'panel:read',
+                'admin_only' => true,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
@@ -162,7 +199,7 @@ class McpToolRegistry
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25, 'description' => 'Maximum number of audit log entries to return.'],
+                        'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25],
                     ],
                 ],
             ],
@@ -170,16 +207,17 @@ class McpToolRegistry
                 'name' => 'list_servers',
                 'category' => 'servers',
                 'scope' => 'servers:read',
+                'admin_only' => false,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
-                'description' => 'List game servers managed by Pelican Panel with optional search, node, or egg filters.',
+                'description' => 'List game servers accessible to this token (all panel servers for admin tokens, or the single bound server for customer tokens).',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
                         'search' => ['type' => 'string', 'description' => 'Filter servers by name or uuid_short substring.'],
-                        'node_id' => ['type' => 'integer', 'description' => 'Filter by node ID.'],
-                        'egg_id' => ['type' => 'integer', 'description' => 'Filter by egg ID.'],
+                        'node_id' => ['type' => 'integer', 'description' => 'Filter by node ID (admin tokens).'],
+                        'egg_id' => ['type' => 'integer', 'description' => 'Filter by egg ID (admin tokens).'],
                         'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 50],
                     ],
                 ],
@@ -188,15 +226,15 @@ class McpToolRegistry
                 'name' => 'get_server',
                 'category' => 'servers',
                 'scope' => 'servers:read',
+                'admin_only' => false,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
-                'description' => 'Get detailed configuration, limits, allocations, node, and egg info for a server by ID, uuid_short, or UUID.',
+                'description' => 'Get detailed configuration, limits, allocations, node, and egg info for a server. Customer tokens may omit the server parameter.',
                 'inputSchema' => [
                     'type' => 'object',
-                    'required' => ['server'],
                     'properties' => [
-                        'server' => ['type' => 'string', 'description' => 'Server numeric ID, uuid_short (e.g. a1b2c3d4), or full UUID.'],
+                        'server' => ['type' => 'string', 'description' => 'Server ID, uuid_short, or UUID (optional for customer server-scoped tokens).'],
                     ],
                 ],
             ],
@@ -204,15 +242,15 @@ class McpToolRegistry
                 'name' => 'get_server_resources',
                 'category' => 'servers',
                 'scope' => 'servers:read',
+                'admin_only' => false,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
                 'description' => 'Fetch live container state and resource utilization (CPU, RAM, disk, network, uptime) from Wings.',
                 'inputSchema' => [
                     'type' => 'object',
-                    'required' => ['server'],
                     'properties' => [
-                        'server' => ['type' => 'string', 'description' => 'Server numeric ID, uuid_short, or full UUID.'],
+                        'server' => ['type' => 'string', 'description' => 'Server ID, uuid_short, or UUID (optional for customer tokens).'],
                     ],
                 ],
             ],
@@ -220,16 +258,17 @@ class McpToolRegistry
                 'name' => 'send_power_action',
                 'category' => 'power',
                 'scope' => 'servers:power',
+                'admin_only' => false,
                 'mutating' => true,
                 'destructive' => true,
                 'idempotent' => false,
                 'description' => 'Send a power signal (start, stop, restart, kill) to a Pelican server via Wings.',
                 'inputSchema' => [
                     'type' => 'object',
-                    'required' => ['server', 'action'],
+                    'required' => ['action'],
                     'properties' => [
-                        'server' => ['type' => 'string', 'description' => 'Server numeric ID, uuid_short, or full UUID.'],
-                        'action' => ['type' => 'string', 'enum' => ['start', 'stop', 'restart', 'kill'], 'description' => 'Power signal to send.'],
+                        'server' => ['type' => 'string', 'description' => 'Server ID, uuid_short, or UUID (optional for customer tokens).'],
+                        'action' => ['type' => 'string', 'enum' => ['start', 'stop', 'restart', 'kill']],
                     ],
                 ],
             ],
@@ -237,16 +276,17 @@ class McpToolRegistry
                 'name' => 'send_console_command',
                 'category' => 'console',
                 'scope' => 'servers:console',
+                'admin_only' => false,
                 'mutating' => true,
                 'destructive' => false,
                 'idempotent' => false,
                 'description' => 'Send a command to a running server console via Wings.',
                 'inputSchema' => [
                     'type' => 'object',
-                    'required' => ['server', 'command'],
+                    'required' => ['command'],
                     'properties' => [
-                        'server' => ['type' => 'string', 'description' => 'Server numeric ID, uuid_short, or full UUID.'],
-                        'command' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 1000, 'description' => 'Console command string to execute.'],
+                        'server' => ['type' => 'string', 'description' => 'Server ID, uuid_short, or UUID (optional for customer tokens).'],
+                        'command' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 1000],
                     ],
                 ],
             ],
@@ -254,16 +294,35 @@ class McpToolRegistry
                 'name' => 'list_server_files',
                 'category' => 'files',
                 'scope' => 'servers:files:read',
+                'admin_only' => false,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
                 'description' => 'List files and directories inside a server container volume via Wings.',
                 'inputSchema' => [
                     'type' => 'object',
-                    'required' => ['server'],
                     'properties' => [
-                        'server' => ['type' => 'string', 'description' => 'Server numeric ID, uuid_short, or full UUID.'],
-                        'directory' => ['type' => 'string', 'default' => '/', 'description' => 'Directory path relative to /home/container (default "/").'],
+                        'server' => ['type' => 'string'],
+                        'directory' => ['type' => 'string', 'default' => '/'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'search_server_files',
+                'category' => 'files',
+                'scope' => 'servers:files:read',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Search files by name inside a server container volume via Wings.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['query'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'query' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120],
+                        'directory' => ['type' => 'string', 'default' => '/'],
                     ],
                 ],
             ],
@@ -271,16 +330,17 @@ class McpToolRegistry
                 'name' => 'read_server_file',
                 'category' => 'files',
                 'scope' => 'servers:files:read',
+                'admin_only' => false,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
                 'description' => 'Read a text/config/log file from a server volume (max 512 KiB).',
                 'inputSchema' => [
                     'type' => 'object',
-                    'required' => ['server', 'path'],
+                    'required' => ['path'],
                     'properties' => [
-                        'server' => ['type' => 'string', 'description' => 'Server numeric ID, uuid_short, or full UUID.'],
-                        'path' => ['type' => 'string', 'description' => 'File path relative to /home/container (e.g. "/server.properties").'],
+                        'server' => ['type' => 'string'],
+                        'path' => ['type' => 'string'],
                     ],
                 ],
             ],
@@ -288,17 +348,18 @@ class McpToolRegistry
                 'name' => 'write_server_file',
                 'category' => 'files',
                 'scope' => 'servers:files:write',
+                'admin_only' => false,
                 'mutating' => true,
                 'destructive' => true,
                 'idempotent' => true,
                 'description' => 'Write or overwrite a text/config file inside a server volume (max 512 KiB).',
                 'inputSchema' => [
                     'type' => 'object',
-                    'required' => ['server', 'path', 'content'],
+                    'required' => ['path', 'content'],
                     'properties' => [
-                        'server' => ['type' => 'string', 'description' => 'Server numeric ID, uuid_short, or full UUID.'],
-                        'path' => ['type' => 'string', 'description' => 'File path relative to /home/container.'],
-                        'content' => ['type' => 'string', 'description' => 'Full UTF-8 text content to write.'],
+                        'server' => ['type' => 'string'],
+                        'path' => ['type' => 'string'],
+                        'content' => ['type' => 'string'],
                     ],
                 ],
             ],
@@ -306,54 +367,151 @@ class McpToolRegistry
                 'name' => 'list_server_backups',
                 'category' => 'backups',
                 'scope' => 'servers:backups',
+                'admin_only' => false,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
                 'description' => 'List backups recorded for a server.',
                 'inputSchema' => [
                     'type' => 'object',
-                    'required' => ['server'],
-                    'properties' => [
-                        'server' => ['type' => 'string', 'description' => 'Server numeric ID, uuid_short, or full UUID.'],
-                    ],
+                    'properties' => ['server' => ['type' => 'string']],
                 ],
             ],
             [
                 'name' => 'create_server_backup',
                 'category' => 'backups',
                 'scope' => 'servers:backups',
+                'admin_only' => false,
                 'mutating' => true,
                 'destructive' => false,
                 'idempotent' => false,
                 'description' => 'Initiate a new server backup via Wings.',
                 'inputSchema' => [
                     'type' => 'object',
-                    'required' => ['server'],
                     'properties' => [
-                        'server' => ['type' => 'string', 'description' => 'Server numeric ID, uuid_short, or full UUID.'],
-                        'name' => ['type' => 'string', 'maxLength' => 191, 'description' => 'Optional human-readable backup name.'],
-                        'ignored_files' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional list of paths/globs to exclude.'],
-                        'is_locked' => ['type' => 'boolean', 'default' => false, 'description' => 'Lock backup against automatic deletion.'],
+                        'server' => ['type' => 'string'],
+                        'name' => ['type' => 'string', 'maxLength' => 191],
+                        'ignored_files' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'is_locked' => ['type' => 'boolean', 'default' => false],
                     ],
+                ],
+            ],
+            [
+                'name' => 'list_server_schedules',
+                'category' => 'schedules',
+                'scope' => 'servers:schedules',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'List scheduled tasks (cron expressions, status, tasks) configured on a server.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => ['server' => ['type' => 'string']],
+                ],
+            ],
+            [
+                'name' => 'create_server_schedule',
+                'category' => 'schedules',
+                'scope' => 'servers:schedules',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => false,
+                'idempotent' => false,
+                'description' => 'Create a new cron schedule on a server.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['name'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 191],
+                        'minute' => ['type' => 'string', 'default' => '0'],
+                        'hour' => ['type' => 'string', 'default' => '4'],
+                        'day_of_month' => ['type' => 'string', 'default' => '*'],
+                        'month' => ['type' => 'string', 'default' => '*'],
+                        'day_of_week' => ['type' => 'string', 'default' => '*'],
+                        'is_active' => ['type' => 'boolean', 'default' => true],
+                        'only_when_online' => ['type' => 'boolean', 'default' => true],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'list_server_databases',
+                'category' => 'databases',
+                'scope' => 'servers:databases',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'List databases provisioned for a server (host, port, database name, username — never returns passwords).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => ['server' => ['type' => 'string']],
+                ],
+            ],
+            [
+                'name' => 'get_server_startup',
+                'category' => 'startup',
+                'scope' => 'servers:startup',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Inspect a server startup command, Docker image, and user-viewable Egg environment variables.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => ['server' => ['type' => 'string']],
+                ],
+            ],
+            [
+                'name' => 'update_server_variable',
+                'category' => 'startup',
+                'scope' => 'servers:startup',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Update a user-editable Egg environment variable on a server.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['env_variable', 'value'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'env_variable' => ['type' => 'string', 'description' => 'Exact Egg environment variable key (e.g. MAX_PLAYERS).'],
+                        'value' => ['type' => 'string', 'description' => 'New value to assign.'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'list_server_allocations',
+                'category' => 'network',
+                'scope' => 'servers:network',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'List IP/port allocations assigned to a server (including primary flag and notes).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => ['server' => ['type' => 'string']],
                 ],
             ],
             [
                 'name' => 'list_nodes',
                 'category' => 'nodes',
                 'scope' => 'nodes:read',
+                'admin_only' => true,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
                 'description' => 'List all Wings nodes with capacity, maintenance status, and server count (never exposes daemon tokens).',
-                'inputSchema' => [
-                    'type' => 'object',
-                    'properties' => (object) [],
-                ],
+                'inputSchema' => ['type' => 'object', 'properties' => (object) []],
             ],
             [
                 'name' => 'get_node',
                 'category' => 'nodes',
                 'scope' => 'nodes:read',
+                'admin_only' => true,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
@@ -361,15 +519,14 @@ class McpToolRegistry
                 'inputSchema' => [
                     'type' => 'object',
                     'required' => ['node'],
-                    'properties' => [
-                        'node' => ['type' => 'string', 'description' => 'Node numeric ID or UUID.'],
-                    ],
+                    'properties' => ['node' => ['type' => 'string']],
                 ],
             ],
             [
                 'name' => 'list_eggs',
                 'category' => 'eggs',
                 'scope' => 'eggs:read',
+                'admin_only' => true,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
@@ -377,7 +534,7 @@ class McpToolRegistry
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'search' => ['type' => 'string', 'description' => 'Filter eggs by name or tag.'],
+                        'search' => ['type' => 'string'],
                         'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 150, 'default' => 50],
                     ],
                 ],
@@ -386,6 +543,7 @@ class McpToolRegistry
                 'name' => 'get_egg',
                 'category' => 'eggs',
                 'scope' => 'eggs:read',
+                'admin_only' => true,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
@@ -393,15 +551,14 @@ class McpToolRegistry
                 'inputSchema' => [
                     'type' => 'object',
                     'required' => ['egg'],
-                    'properties' => [
-                        'egg' => ['type' => 'string', 'description' => 'Egg numeric ID or UUID.'],
-                    ],
+                    'properties' => ['egg' => ['type' => 'string']],
                 ],
             ],
             [
                 'name' => 'list_users',
                 'category' => 'users',
                 'scope' => 'users:read',
+                'admin_only' => true,
                 'mutating' => false,
                 'destructive' => false,
                 'idempotent' => true,
@@ -409,8 +566,8 @@ class McpToolRegistry
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'search' => ['type' => 'string', 'description' => 'Filter by username.'],
-                        'include_emails' => ['type' => 'boolean', 'default' => false, 'description' => 'Explicitly include email addresses (disabled by default for privacy).'],
+                        'search' => ['type' => 'string'],
+                        'include_emails' => ['type' => 'boolean', 'default' => false],
                         'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 50],
                     ],
                 ],
@@ -418,9 +575,7 @@ class McpToolRegistry
         ];
     }
 
-    /**
-     * @return array{data: mixed, summary: string}
-     */
+    /** @return array{data: mixed, summary: string} */
     protected function toolPanelOverview(): array
     {
         $plugins = Schema::hasTable('plugins')
@@ -458,10 +613,7 @@ class McpToolRegistry
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
     protected function toolGetAuditLogs(array $args): array
     {
         $limit = max(1, min(100, (int) ($args['limit'] ?? 25)));
@@ -471,6 +623,7 @@ class McpToolRegistry
             ->get()
             ->map(fn (McpAuditLog $log): array => [
                 'id' => $log->id,
+                'server_id' => $log->server_id,
                 'token_name' => $log->token_name,
                 'method' => $log->method,
                 'tool_name' => $log->tool_name,
@@ -481,34 +634,32 @@ class McpToolRegistry
                 'created_at' => $log->created_at?->toIso8601String(),
             ])->all();
 
-        return [
-            'data' => ['count' => count($logs), 'logs' => $logs],
-            'summary' => 'Returned ' . count($logs) . ' audit log entries',
-        ];
+        return ['data' => ['count' => count($logs), 'logs' => $logs], 'summary' => 'Returned ' . count($logs) . ' audit log entries'];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolListServers(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolListServers(array $args, McpToken $token): array
     {
         $limit = max(1, min(100, (int) ($args['limit'] ?? 50)));
         $query = Server::query()->with(['node:id,name,fqdn', 'egg:id,name,uuid', 'allocation:id,ip,port,ip_alias']);
 
-        if (! empty($args['search'])) {
-            $needle = '%' . (string) $args['search'] . '%';
-            $query->where(function ($q) use ($needle): void {
-                $q->where('name', 'like', $needle)
-                    ->orWhere('uuid_short', 'like', $needle)
-                    ->orWhere('uuid', 'like', $needle);
-            });
-        }
-        if (! empty($args['node_id'])) {
-            $query->where('node_id', (int) $args['node_id']);
-        }
-        if (! empty($args['egg_id'])) {
-            $query->where('egg_id', (int) $args['egg_id']);
+        if ($token->isCustomerToken()) {
+            $query->where('id', (int) $token->server_id);
+        } else {
+            if (! empty($args['search'])) {
+                $needle = '%' . (string) $args['search'] . '%';
+                $query->where(function ($q) use ($needle): void {
+                    $q->where('name', 'like', $needle)
+                        ->orWhere('uuid_short', 'like', $needle)
+                        ->orWhere('uuid', 'like', $needle);
+                });
+            }
+            if (! empty($args['node_id'])) {
+                $query->where('node_id', (int) $args['node_id']);
+            }
+            if (! empty($args['egg_id'])) {
+                $query->where('egg_id', (int) $args['egg_id']);
+            }
         }
 
         $servers = $query->orderBy('id')->limit($limit)->get()->map(fn (Server $s): array => [
@@ -520,26 +671,16 @@ class McpToolRegistry
             'node' => $s->node ? ['id' => $s->node->id, 'name' => $s->node->name] : null,
             'egg' => $s->egg ? ['id' => $s->egg->id, 'name' => $s->egg->name] : null,
             'primary_allocation' => $s->allocation ? ($s->allocation->ip_alias ?: $s->allocation->ip) . ':' . $s->allocation->port : null,
-            'limits' => [
-                'memory_mb' => $s->memory,
-                'disk_mb' => $s->disk,
-                'cpu_percent' => $s->cpu,
-            ],
+            'limits' => ['memory_mb' => $s->memory, 'disk_mb' => $s->disk, 'cpu_percent' => $s->cpu],
         ])->all();
 
-        return [
-            'data' => ['count' => count($servers), 'servers' => $servers],
-            'summary' => 'Listed ' . count($servers) . ' servers',
-        ];
+        return ['data' => ['count' => count($servers), 'servers' => $servers], 'summary' => 'Listed ' . count($servers) . ' servers'];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolGetServer(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolGetServer(array $args, McpToken $token): array
     {
-        $server = $this->findServer((string) ($args['server'] ?? ''));
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
         $server->load(['node:id,name,fqdn,scheme', 'egg:id,name,uuid,author', 'allocations:id,server_id,ip,port,ip_alias,notes']);
 
         $data = [
@@ -572,19 +713,13 @@ class McpToolRegistry
             ])->all(),
         ];
 
-        return [
-            'data' => $data,
-            'summary' => "Fetched server {$server->name} ({$server->uuid_short})",
-        ];
+        return ['data' => $data, 'summary' => "Fetched server {$server->name} ({$server->uuid_short})"];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolGetServerResources(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolGetServerResources(array $args, McpToken $token): array
     {
-        $server = $this->findServer((string) ($args['server'] ?? ''));
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
 
         try {
             $details = app(DaemonServerRepository::class)->setServer($server)->getDetails(3);
@@ -593,22 +728,15 @@ class McpToolRegistry
         }
 
         return [
-            'data' => [
-                'server' => $server->uuid_short,
-                'name' => $server->name,
-                'details' => $details,
-            ],
+            'data' => ['server' => $server->uuid_short, 'name' => $server->name, 'details' => $details],
             'summary' => "Fetched Wings resources for {$server->uuid_short}",
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolSendPowerAction(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolSendPowerAction(array $args, McpToken $token): array
     {
-        $server = $this->findServer((string) ($args['server'] ?? ''));
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
         $action = strtolower(trim((string) ($args['action'] ?? '')));
 
         if (! in_array($action, ['start', 'stop', 'restart', 'kill'], true)) {
@@ -622,23 +750,15 @@ class McpToolRegistry
         }
 
         return [
-            'data' => [
-                'server' => $server->uuid_short,
-                'name' => $server->name,
-                'action' => $action,
-                'dispatched' => true,
-            ],
+            'data' => ['server' => $server->uuid_short, 'name' => $server->name, 'action' => $action, 'dispatched' => true],
             'summary' => "Sent power action '{$action}' to {$server->uuid_short}",
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolSendConsoleCommand(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolSendConsoleCommand(array $args, McpToken $token): array
     {
-        $server = $this->findServer((string) ($args['server'] ?? ''));
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
         $command = trim((string) ($args['command'] ?? ''));
 
         if ($command === '' || strlen($command) > 1000) {
@@ -656,22 +776,15 @@ class McpToolRegistry
         }
 
         return [
-            'data' => [
-                'server' => $server->uuid_short,
-                'name' => $server->name,
-                'sent' => true,
-            ],
+            'data' => ['server' => $server->uuid_short, 'name' => $server->name, 'sent' => true],
             'summary' => "Sent console command to {$server->uuid_short}",
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolListServerFiles(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolListServerFiles(array $args, McpToken $token): array
     {
-        $server = $this->findServer((string) ($args['server'] ?? ''));
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
         $directory = $this->sanitizeContainerPath((string) ($args['directory'] ?? '/'));
 
         try {
@@ -681,54 +794,59 @@ class McpToolRegistry
         }
 
         return [
-            'data' => [
-                'server' => $server->uuid_short,
-                'directory' => $directory,
-                'count' => count($entries),
-                'entries' => $entries,
-            ],
+            'data' => ['server' => $server->uuid_short, 'directory' => $directory, 'count' => count($entries), 'entries' => $entries],
             'summary' => "Listed {$directory} on {$server->uuid_short} (" . count($entries) . ' entries)',
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolReadServerFile(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolSearchServerFiles(array $args, McpToken $token): array
     {
-        $server = $this->findServer((string) ($args['server'] ?? ''));
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $query = trim((string) ($args['query'] ?? ''));
+        $directory = $this->sanitizeContainerPath((string) ($args['directory'] ?? '/'));
+
+        if ($query === '' || strlen($query) > 120) {
+            throw new InvalidArgumentException('Search query must be between 1 and 120 characters.');
+        }
+
+        try {
+            $matches = app(DaemonFileRepository::class)->setServer($server)->search($query, $directory);
+        } catch (Throwable $e) {
+            throw new RuntimeException("Failed to search files on Wings: " . $e->getMessage(), 0, $e);
+        }
+
+        return [
+            'data' => ['server' => $server->uuid_short, 'directory' => $directory, 'query' => $query, 'count' => count($matches), 'matches' => $matches],
+            'summary' => "Searched '{$query}' in {$directory} on {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolReadServerFile(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
         $path = $this->sanitizeContainerPath((string) ($args['path'] ?? ''));
         if ($path === '/') {
             throw new InvalidArgumentException('A file path must be specified.');
         }
 
         try {
-            $content = app(DaemonFileRepository::class)
-                ->setServer($server)
-                ->getContent($path, self::MAX_FILE_BYTES);
+            $content = app(DaemonFileRepository::class)->setServer($server)->getContent($path, self::MAX_FILE_BYTES);
         } catch (Throwable $e) {
             throw new RuntimeException("Failed to read file '{$path}' on Wings: " . $e->getMessage(), 0, $e);
         }
 
         return [
-            'data' => [
-                'server' => $server->uuid_short,
-                'path' => $path,
-                'bytes' => strlen($content),
-                'content' => $content,
-            ],
+            'data' => ['server' => $server->uuid_short, 'path' => $path, 'bytes' => strlen($content), 'content' => $content],
             'summary' => "Read {$path} on {$server->uuid_short} (" . strlen($content) . ' bytes)',
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolWriteServerFile(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolWriteServerFile(array $args, McpToken $token): array
     {
-        $server = $this->findServer((string) ($args['server'] ?? ''));
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
         $path = $this->sanitizeContainerPath((string) ($args['path'] ?? ''));
         if ($path === '/') {
             throw new InvalidArgumentException('A file path must be specified.');
@@ -746,23 +864,15 @@ class McpToolRegistry
         }
 
         return [
-            'data' => [
-                'server' => $server->uuid_short,
-                'path' => $path,
-                'bytes_written' => strlen($content),
-                'written' => true,
-            ],
+            'data' => ['server' => $server->uuid_short, 'path' => $path, 'bytes_written' => strlen($content), 'written' => true],
             'summary' => "Wrote {$path} on {$server->uuid_short} (" . strlen($content) . ' bytes)',
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolListServerBackups(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolListServerBackups(array $args, McpToken $token): array
     {
-        $server = $this->findServer((string) ($args['server'] ?? ''));
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
         $backups = Backup::query()
             ->where('server_id', $server->id)
             ->orderByDesc('created_at')
@@ -779,23 +889,16 @@ class McpToolRegistry
             ])->all();
 
         return [
-            'data' => [
-                'server' => $server->uuid_short,
-                'count' => count($backups),
-                'backups' => $backups,
-            ],
-            'summary' => "Listed " . count($backups) . " backups for {$server->uuid_short}",
+            'data' => ['server' => $server->uuid_short, 'count' => count($backups), 'backups' => $backups],
+            'summary' => 'Listed ' . count($backups) . " backups for {$server->uuid_short}",
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
-    protected function toolCreateServerBackup(array $args): array
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolCreateServerBackup(array $args, McpToken $token): array
     {
-        $server = $this->findServer((string) ($args['server'] ?? ''));
-        $name = trim((string) ($args['name'] ?? ('MCP Backup ' . now()->format('Y-m-d H:i'))));
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $name = trim((string) ($args['name'] ?? ('PeliMCP Backup ' . now()->format('Y-m-d H:i'))));
         $ignored = is_array($args['ignored_files'] ?? null)
             ? array_values(array_map('strval', $args['ignored_files']))
             : [];
@@ -819,19 +922,197 @@ class McpToolRegistry
         }
 
         return [
-            'data' => [
-                'server' => $server->uuid_short,
-                'backup_uuid' => $backup->uuid,
-                'name' => $backup->name,
-                'initiated' => true,
-            ],
+            'data' => ['server' => $server->uuid_short, 'backup_uuid' => $backup->uuid, 'name' => $backup->name, 'initiated' => true],
             'summary' => "Initiated backup '{$backup->name}' on {$server->uuid_short}",
         ];
     }
 
-    /**
-     * @return array{data: mixed, summary: string}
-     */
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolListServerSchedules(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $schedules = Schedule::query()
+            ->where('server_id', $server->id)
+            ->with('tasks')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Schedule $s): array => [
+                'id' => $s->id,
+                'name' => $s->name,
+                'cron' => [
+                    'minute' => $s->cron_minute,
+                    'hour' => $s->cron_hour,
+                    'day_of_month' => $s->cron_day_of_month,
+                    'month' => $s->cron_month,
+                    'day_of_week' => $s->cron_day_of_week,
+                ],
+                'is_active' => (bool) $s->is_active,
+                'is_processing' => (bool) $s->is_processing,
+                'only_when_online' => (bool) $s->only_when_online,
+                'last_run_at' => $s->last_run_at?->toIso8601String(),
+                'next_run_at' => $s->next_run_at?->toIso8601String(),
+                'tasks' => $s->tasks->map(fn ($t): array => [
+                    'id' => $t->id,
+                    'sequence_id' => $t->sequence_id,
+                    'action' => $t->action,
+                    'payload' => $t->payload,
+                    'time_offset' => $t->time_offset,
+                    'continue_on_failure' => (bool) $t->continue_on_failure,
+                ])->all(),
+            ])->all();
+
+        return [
+            'data' => ['server' => $server->uuid_short, 'count' => count($schedules), 'schedules' => $schedules],
+            'summary' => 'Listed ' . count($schedules) . " schedules for {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolCreateServerSchedule(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $name = trim((string) ($args['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 191) {
+            throw new InvalidArgumentException('Schedule name must be between 1 and 191 characters.');
+        }
+
+        $schedule = Schedule::query()->create([
+            'server_id' => $server->id,
+            'name' => $name,
+            'cron_minute' => (string) ($args['minute'] ?? '0'),
+            'cron_hour' => (string) ($args['hour'] ?? '4'),
+            'cron_day_of_month' => (string) ($args['day_of_month'] ?? '*'),
+            'cron_month' => (string) ($args['month'] ?? '*'),
+            'cron_day_of_week' => (string) ($args['day_of_week'] ?? '*'),
+            'is_active' => (bool) ($args['is_active'] ?? true),
+            'only_when_online' => (bool) ($args['only_when_online'] ?? true),
+        ]);
+
+        return [
+            'data' => [
+                'server' => $server->uuid_short,
+                'schedule_id' => $schedule->id,
+                'name' => $schedule->name,
+                'created' => true,
+            ],
+            'summary' => "Created schedule '{$schedule->name}' (#{$schedule->id}) on {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolListServerDatabases(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $databases = Database::query()
+            ->where('server_id', $server->id)
+            ->with('host:id,name,host,port')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Database $d): array => [
+                'id' => $d->id,
+                'database' => $d->database,
+                'username' => $d->username,
+                'remote' => $d->remote,
+                'max_connections' => $d->max_connections,
+                'host' => $d->host ? ['name' => $d->host->name, 'host' => $d->host->host, 'port' => $d->host->port] : null,
+            ])->all();
+
+        return [
+            'data' => ['server' => $server->uuid_short, 'count' => count($databases), 'databases' => $databases],
+            'summary' => 'Listed ' . count($databases) . " databases for {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolGetServerStartup(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $server->load(['egg.variables', 'variables']);
+
+        $currentValues = $server->variables->keyBy('variable_id');
+        $variables = [];
+
+        if ($server->egg) {
+            foreach ($server->egg->variables as $eggVar) {
+                if ($token->isCustomerToken() && ! $eggVar->user_viewable) {
+                    continue;
+                }
+                $assigned = $currentValues->get($eggVar->id);
+                $variables[] = [
+                    'name' => $eggVar->name,
+                    'env_variable' => $eggVar->env_variable,
+                    'value' => $assigned ? $assigned->variable_value : $eggVar->default_value,
+                    'default_value' => $eggVar->default_value,
+                    'user_editable' => (bool) $eggVar->user_editable,
+                    'rules' => $eggVar->rules,
+                ];
+            }
+        }
+
+        return [
+            'data' => [
+                'server' => $server->uuid_short,
+                'image' => $server->image,
+                'startup' => $server->startup,
+                'variables' => $variables,
+            ],
+            'summary' => "Fetched startup & " . count($variables) . " variables for {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolUpdateServerVariable(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $key = trim((string) ($args['env_variable'] ?? ''));
+        $value = (string) ($args['value'] ?? '');
+
+        if ($key === '') {
+            throw new InvalidArgumentException('env_variable is required.');
+        }
+
+        $server->load('egg.variables');
+        $eggVar = $server->egg?->variables->firstWhere('env_variable', $key);
+        if ($eggVar === null) {
+            throw new InvalidArgumentException("Egg variable '{$key}' does not exist on server {$server->uuid_short}.");
+        }
+
+        if ($token->isCustomerToken() && ! $eggVar->user_editable) {
+            throw new RuntimeException("Variable '{$key}' is not user-editable.");
+        }
+
+        ServerVariable::query()->updateOrCreate(
+            ['server_id' => $server->id, 'variable_id' => $eggVar->id],
+            ['variable_value' => $value],
+        );
+
+        return [
+            'data' => ['server' => $server->uuid_short, 'env_variable' => $key, 'value' => $value, 'updated' => true],
+            'summary' => "Updated variable '{$key}' on {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolListServerAllocations(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $server->load('allocations:id,server_id,ip,port,ip_alias,notes');
+
+        $allocs = $server->allocations->map(fn ($a): array => [
+            'id' => $a->id,
+            'ip' => $a->ip_alias ?: $a->ip,
+            'port' => $a->port,
+            'is_primary' => $a->id === $server->allocation_id,
+            'notes' => $a->notes,
+        ])->all();
+
+        return [
+            'data' => ['server' => $server->uuid_short, 'count' => count($allocs), 'allocations' => $allocs],
+            'summary' => 'Listed ' . count($allocs) . " allocations for {$server->uuid_short}",
+        ];
+    }
+
+    /** @return array{data: mixed, summary: string} */
     protected function toolListNodes(): array
     {
         $nodes = Node::query()
@@ -851,16 +1132,10 @@ class McpToolRegistry
                 'servers_count' => $n->servers_count,
             ])->all();
 
-        return [
-            'data' => ['count' => count($nodes), 'nodes' => $nodes],
-            'summary' => 'Listed ' . count($nodes) . ' nodes',
-        ];
+        return ['data' => ['count' => count($nodes), 'nodes' => $nodes], 'summary' => 'Listed ' . count($nodes) . ' nodes'];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
     protected function toolGetNode(array $args): array
     {
         $identifier = trim((string) ($args['node'] ?? ''));
@@ -874,43 +1149,36 @@ class McpToolRegistry
 
         $node->loadCount(['servers', 'allocations']);
 
-        $data = [
-            'id' => $node->id,
-            'uuid' => $node->uuid,
-            'name' => $node->name,
-            'description' => $node->description,
-            'fqdn' => $node->fqdn,
-            'scheme' => $node->scheme,
-            'behind_proxy' => (bool) $node->behind_proxy,
-            'maintenance_mode' => (bool) $node->maintenance_mode,
-            'memory_mb' => $node->memory,
-            'memory_overallocate' => $node->memory_overallocate,
-            'disk_mb' => $node->disk,
-            'disk_overallocate' => $node->disk_overallocate,
-            'daemon_listen' => $node->daemon_listen,
-            'daemon_sftp' => $node->daemon_sftp,
-            'servers_count' => $node->servers_count,
-            'allocations_count' => $node->allocations_count,
-        ];
-
         return [
-            'data' => $data,
+            'data' => [
+                'id' => $node->id,
+                'uuid' => $node->uuid,
+                'name' => $node->name,
+                'description' => $node->description,
+                'fqdn' => $node->fqdn,
+                'scheme' => $node->scheme,
+                'behind_proxy' => (bool) $node->behind_proxy,
+                'maintenance_mode' => (bool) $node->maintenance_mode,
+                'memory_mb' => $node->memory,
+                'memory_overallocate' => $node->memory_overallocate,
+                'disk_mb' => $node->disk,
+                'disk_overallocate' => $node->disk_overallocate,
+                'daemon_listen' => $node->daemon_listen,
+                'daemon_sftp' => $node->daemon_sftp,
+                'servers_count' => $node->servers_count,
+                'allocations_count' => $node->allocations_count,
+            ],
             'summary' => "Fetched node {$node->name} (#{$node->id})",
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
     protected function toolListEggs(array $args): array
     {
         $limit = max(1, min(150, (int) ($args['limit'] ?? 50)));
         $query = Egg::query()->withCount('servers');
-
         if (! empty($args['search'])) {
-            $needle = '%' . (string) $args['search'] . '%';
-            $query->where('name', 'like', $needle);
+            $query->where('name', 'like', '%' . (string) $args['search'] . '%');
         }
 
         $eggs = $query->orderBy('name')->limit($limit)->get()->map(fn (Egg $e): array => [
@@ -923,16 +1191,10 @@ class McpToolRegistry
             'servers_count' => $e->servers_count,
         ])->all();
 
-        return [
-            'data' => ['count' => count($eggs), 'eggs' => $eggs],
-            'summary' => 'Listed ' . count($eggs) . ' eggs',
-        ];
+        return ['data' => ['count' => count($eggs), 'eggs' => $eggs], 'summary' => 'Listed ' . count($eggs) . ' eggs'];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
     protected function toolGetEgg(array $args): array
     {
         $identifier = trim((string) ($args['egg'] ?? ''));
@@ -946,35 +1208,30 @@ class McpToolRegistry
 
         $egg->load('variables');
 
-        $data = [
-            'id' => $egg->id,
-            'uuid' => $egg->uuid,
-            'name' => $egg->name,
-            'author' => $egg->author,
-            'description' => $egg->description,
-            'tags' => $egg->tags ?? [],
-            'docker_images' => $egg->docker_images ?? [],
-            'startup_commands' => $egg->startup_commands ?? [],
-            'variables' => $egg->variables->map(fn ($v): array => [
-                'name' => $v->name,
-                'env_variable' => $v->env_variable,
-                'default_value' => $v->default_value,
-                'user_viewable' => (bool) $v->user_viewable,
-                'user_editable' => (bool) $v->user_editable,
-                'rules' => $v->rules,
-            ])->all(),
-        ];
-
         return [
-            'data' => $data,
+            'data' => [
+                'id' => $egg->id,
+                'uuid' => $egg->uuid,
+                'name' => $egg->name,
+                'author' => $egg->author,
+                'description' => $egg->description,
+                'tags' => $egg->tags ?? [],
+                'docker_images' => $egg->docker_images ?? [],
+                'startup_commands' => $egg->startup_commands ?? [],
+                'variables' => $egg->variables->map(fn ($v): array => [
+                    'name' => $v->name,
+                    'env_variable' => $v->env_variable,
+                    'default_value' => $v->default_value,
+                    'user_viewable' => (bool) $v->user_viewable,
+                    'user_editable' => (bool) $v->user_editable,
+                    'rules' => $v->rules,
+                ])->all(),
+            ],
             'summary' => "Fetched egg {$egg->name} (#{$egg->id})",
         ];
     }
 
-    /**
-     * @param array<string, mixed> $args
-     * @return array{data: mixed, summary: string}
-     */
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
     protected function toolListUsers(array $args): array
     {
         $limit = max(1, min(100, (int) ($args['limit'] ?? 50)));
@@ -1000,17 +1257,31 @@ class McpToolRegistry
             return $row;
         })->all();
 
-        return [
-            'data' => ['count' => count($users), 'users' => $users],
-            'summary' => 'Listed ' . count($users) . ' users',
-        ];
+        return ['data' => ['count' => count($users), 'users' => $users], 'summary' => 'Listed ' . count($users) . ' users'];
     }
 
-    protected function findServer(string $identifier): Server
+    /**
+     * Resolve a server identifier while strictly enforcing customer token isolation.
+     */
+    protected function resolveServerForToken(string $identifier, McpToken $token): Server
     {
         $id = trim($identifier);
+
+        if ($token->isCustomerToken()) {
+            $boundServer = Server::query()->find((int) $token->server_id);
+            if (! $boundServer instanceof Server) {
+                throw new RuntimeException('Bound server no longer exists.');
+            }
+
+            if ($id !== '' && $id !== (string) $boundServer->id && $id !== $boundServer->uuid_short && $id !== $boundServer->uuid) {
+                throw new RuntimeException("Cross-server access denied: this token is scoped exclusively to server '{$boundServer->uuid_short}'.");
+            }
+
+            return $boundServer;
+        }
+
         if ($id === '') {
-            throw new InvalidArgumentException('Server identifier is required.');
+            throw new InvalidArgumentException('Server identifier is required for panel-wide admin tokens.');
         }
 
         $server = ctype_digit($id)
@@ -1024,9 +1295,6 @@ class McpToolRegistry
         return $server;
     }
 
-    /**
-     * Prevent path traversal (..), null bytes, and control characters in container file paths.
-     */
     protected function sanitizeContainerPath(string $rawPath): string
     {
         if (str_contains($rawPath, "\0") || preg_match('/[\x00-\x1F\x7F]/', $rawPath) === 1) {

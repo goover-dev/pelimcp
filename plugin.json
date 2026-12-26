@@ -2,15 +2,16 @@
     "id": "pelimcp",
     "name": "PeliMCP",
     "author": "gOOvER",
-    "version": "1.0.1",
-    "description": "MCP Server for Pelican Panel with scoped SHA-256 API tokens, Streamable HTTP JSON-RPC 2.0 transport, audit logging, and full server & panel management tools.",
+    "version": "1.1.0",
+    "description": "PeliMCP — Admin & Customer MCP Server for Pelican Panel with scoped SHA-256 tokens, per-server customer self-service, Streamable HTTP JSON-RPC 2.0, 24 tools, and audit logging.",
     "category": "plugin",
     "url": "https://github.com/goover-dev/pelimcp",
     "update_url": "https://raw.githubusercontent.com/goover-dev/pelimcp/main/update.json",
     "namespace": "goover\\McpServer",
     "class": "McpServerPlugin",
     "panels": [
-        "admin"
+        "admin",
+        "server"
     ],
     "panel_version": null,
     "api_version": 1,
