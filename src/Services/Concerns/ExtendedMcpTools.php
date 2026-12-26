@@ -13,6 +13,8 @@ use App\Repositories\Daemon\DaemonServerRepository;
 use goover\McpServer\Models\McpFileSnapshot;
 use goover\McpServer\Models\McpToken;
 use goover\McpServer\Services\AntiCheatGuard;
+use goover\McpServer\Services\GameConfigParser;
+use goover\McpServer\Services\GameModuleManager;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use RuntimeException;
@@ -20,6 +22,178 @@ use Throwable;
 
 trait ExtendedMcpTools
 {
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolListServerModules(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $matched = app(GameModuleManager::class)->matchServer($server);
+
+        $summary = array_map(static fn (array $m): array => [
+            'id' => $m['id'],
+            'name' => $m['name'],
+            'version' => $m['version'],
+            'description' => $m['description'] ?? '',
+            'configs' => array_map(static fn (array $c): array => [
+                'id' => $c['id'],
+                'path' => $c['path'],
+                'format' => $c['format'],
+                'description' => $c['description'] ?? '',
+                'readonly_keys' => $c['readonly_keys'] ?? [],
+            ], $m['configs'] ?? []),
+            'logs' => $m['logs'] ?? [],
+            'crash_reports_dir' => $m['crash_reports_dir'] ?? null,
+            'prompts' => array_map(static fn (array $p): array => [
+                'name' => $p['name'],
+                'description' => $p['description'] ?? '',
+            ], $m['prompts'] ?? []),
+        ], $matched);
+
+        return [
+            'data' => ['server' => $server->uuid_short, 'count' => count($summary), 'modules' => $summary],
+            'summary' => 'Matched ' . count($summary) . " game module(s) for {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolReadGameConfig(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $moduleId = strtolower(trim((string) ($args['module_id'] ?? '')));
+        $configId = strtolower(trim((string) ($args['config_id'] ?? '')));
+
+        [$mod, $cfgDef] = $this->resolveModuleConfig($server, $moduleId, $configId);
+
+        try {
+            $raw = app(DaemonFileRepository::class)->setServer($server)->getContent($cfgDef['path'], self::MAX_FILE_BYTES);
+        } catch (Throwable $e) {
+            throw new RuntimeException("Failed to read game config '{$cfgDef['path']}': " . $e->getMessage(), 0, $e);
+        }
+
+        $parsed = GameConfigParser::parse($raw, $cfgDef['format']);
+        $secretKeys = array_map('strtolower', $cfgDef['secret_keys'] ?? []);
+        foreach ($parsed as $k => $v) {
+            if (in_array(strtolower((string) $k), $secretKeys, true)) {
+                $parsed[$k] = '[REDACTED]';
+            }
+        }
+
+        return [
+            'data' => [
+                'server' => $server->uuid_short,
+                'module' => $mod['id'],
+                'config_id' => $cfgDef['id'],
+                'path' => $cfgDef['path'],
+                'format' => $cfgDef['format'],
+                'values' => $parsed,
+            ],
+            'summary' => "Read structured config {$mod['id']}/{$cfgDef['id']} on {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolSetGameConfigKey(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $moduleId = strtolower(trim((string) ($args['module_id'] ?? '')));
+        $configId = strtolower(trim((string) ($args['config_id'] ?? '')));
+        $key = trim((string) ($args['key'] ?? ''));
+        $value = (string) ($args['value'] ?? '');
+
+        if ($key === '') {
+            throw new InvalidArgumentException('Config key is required.');
+        }
+
+        [$mod, $cfgDef] = $this->resolveModuleConfig($server, $moduleId, $configId);
+
+        $readonly = array_map('strtolower', array_merge($cfgDef['readonly_keys'] ?? [], $cfgDef['secret_keys'] ?? []));
+        if (in_array(strtolower($key), $readonly, true)) {
+            throw new RuntimeException("Config key '{$key}' in {$mod['id']}/{$cfgDef['id']} is read-only / protected.");
+        }
+
+        $cfg = $this->settings->all();
+        $protectedPaths = array_merge($cfg['custom_protected_paths'], app(GameModuleManager::class)->extraProtectedPathsForServer($server));
+        AntiCheatGuard::assertFileMutationAllowed($cfgDef['path'], $protectedPaths);
+
+        try {
+            $repo = app(DaemonFileRepository::class)->setServer($server);
+            $raw = $repo->getContent($cfgDef['path'], self::MAX_FILE_BYTES);
+            $updated = GameConfigParser::setKey($raw, $cfgDef['format'], $key, $value);
+            $this->saveFileSnapshot($server, $token, $cfgDef['path'], $updated);
+            $repo->putContent($cfgDef['path'], $updated);
+        } catch (Throwable $e) {
+            throw new RuntimeException("Failed to update config key '{$key}': " . $e->getMessage(), 0, $e);
+        }
+
+        return [
+            'data' => [
+                'server' => $server->uuid_short,
+                'module' => $mod['id'],
+                'config_id' => $cfgDef['id'],
+                'path' => $cfgDef['path'],
+                'key' => $key,
+                'value' => $value,
+                'updated' => true,
+            ],
+            'summary' => "Updated {$mod['id']}/{$cfgDef['id']} key '{$key}' on {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolDiagnoseGameServer(array $args, McpToken $token): array
+    {
+        $server = $this->resolveServerForToken((string) ($args['server'] ?? ''), $token);
+        $lines = max(10, min(200, (int) ($args['lines'] ?? 80)));
+        $matched = app(GameModuleManager::class)->matchServer($server);
+
+        if ($matched === []) {
+            throw new InvalidArgumentException("No enabled game module matches server {$server->uuid_short}. Upload a game module in /admin/pelimcp first.");
+        }
+
+        $repo = app(DaemonFileRepository::class)->setServer($server);
+        $logSnippets = [];
+
+        foreach ($matched as $mod) {
+            foreach (($mod['logs'] ?? []) as $logPath) {
+                try {
+                    $content = $repo->getContent((string) $logPath, 1048576);
+                    $split = preg_split('/\r\n|\r|\n/', $content) ?: [];
+                    $logSnippets[(string) $logPath] = implode("\n", array_slice($split, -$lines));
+                } catch (Throwable) {
+                    $logSnippets[(string) $logPath] = '(not found or unreadable)';
+                }
+            }
+        }
+
+        return [
+            'data' => [
+                'server' => $server->uuid_short,
+                'matched_modules' => array_column($matched, 'id'),
+                'logs' => $logSnippets,
+            ],
+            'summary' => "Collected module diagnostics for {$server->uuid_short}",
+        ];
+    }
+
+    /**
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    protected function resolveModuleConfig(\App\Models\Server $server, string $moduleId, string $configId): array
+    {
+        $matched = app(GameModuleManager::class)->matchServer($server);
+        foreach ($matched as $mod) {
+            if ($moduleId !== '' && $mod['id'] !== $moduleId) {
+                continue;
+            }
+            foreach (($mod['configs'] ?? []) as $cfgDef) {
+                if ($cfgDef['id'] === $configId) {
+                    return [$mod, $cfgDef];
+                }
+            }
+        }
+
+        throw new InvalidArgumentException("Config '{$configId}' not found in any matched game module for server {$server->uuid_short}.");
+    }
+
     /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
     protected function toolTailServerFile(array $args, McpToken $token): array
     {

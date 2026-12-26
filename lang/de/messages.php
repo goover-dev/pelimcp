@@ -19,6 +19,8 @@ return [
         'webhooks_description' => 'Erhalte sofortige HTTPS-Webhook-Alerts bei schreibenden MCP-Aktionen oder blockierten Anti-Cheat-Versuchen.',
         'snapshots_title' => 'Automatische Datei-Snapshots & 1-Klick-Rollback',
         'snapshots_description' => 'Vor jedem write_server_file automatisch gesicherte Dateistände. Klicke auf Rollback zum Wiederherstellen.',
+        'modules_title' => 'Installierte Spiel-Module (Nur Upload)',
+        'modules_description' => 'Lade deklarative .json- oder .zip-Spiel-Module hoch (kein Remote-Repo-Zugriff, kein ausführbarer Code). Zum Updaten einfach dieselbe Modul-ID mit neuer Version erneut hochladen.',
         'tool_categories_title' => 'Aktivierte Tool-Kategorien',
         'tool_categories_description' => 'Wähle aus, welche Tool-Gruppen für verbundene MCP-Clients freigegeben sind.',
         'connection_title' => 'MCP-Client-Konfiguration (Streamable HTTP)',
@@ -80,9 +82,12 @@ return [
         'webhook_url_help' => 'Nur öffentliche HTTPS-URLs (SSRF-geschützt). Leer lassen zum Deaktivieren.',
         'webhook_on_mutating' => 'Bei schreibenden Tool-Aufrufen benachrichtigen',
         'webhook_on_denied' => 'Bei blockierten / Anti-Cheat-Versuchen benachrichtigen',
+        'module_file' => 'Spiel-Modul-Datei (.json oder .zip)',
+        'module_file_help' => 'Lade eine deklarative PeliMCP-Modul-JSON (oder eine .zip mit module.json) hoch. Eine vorhandene Modul-ID wird automatisch aktualisiert.',
     ],
 
     'actions' => [
+        'upload_module' => 'Spiel-Modul hochladen',
         'configure_server' => 'Server-MCP konfigurieren',
         'create_token' => 'Admin-MCP-Token erstellen',
         'save_settings' => 'Einstellungen speichern',
@@ -116,6 +121,9 @@ return [
         'file' => 'Dateipfad',
         'max_tokens' => 'Max. Tokens',
         'name' => 'Name',
+        'version' => 'Version',
+        'match_keywords' => 'Auto-Match-Stichwörter',
+        'configs' => 'Configs',
         'prefix' => 'Präfix',
         'scopes' => 'Scopes',
         'status' => 'Status',
@@ -131,9 +139,11 @@ return [
 
     'labels' => [
         'tokens_count' => 'Token(s)',
+        'modules_count' => 'Modul(e)',
     ],
 
     'empty' => [
+        'modules' => 'Noch keine Spiel-Module hochgeladen. Klicke oben auf „Spiel-Modul hochladen“, um ein .json- oder .zip-Modul (z. B. examples/modules/minecraft-demo.json) zu importieren.',
         'server_overrides' => 'Noch keine Pro-Server-Freigaben angelegt. Klicke oben auf „Server-MCP konfigurieren“, um MCP für einen Kunden-Server freizuschalten.',
         'tokens' => 'Noch keine MCP-Tokens erstellt. Klicke oben rechts auf „Admin-MCP-Token erstellen“.',
         'logs' => 'Noch keine MCP-Audit-Einträge vorhanden.',
@@ -156,5 +166,10 @@ return [
         'token_revoked' => 'MCP-Token widerrufen.',
         'audit_cleared' => 'MCP-Audit-Logs geleert.',
         'snapshot_restored' => ':path aus Snapshot wiederhergestellt.',
+        'module_installed' => 'Spiel-Modul :name (v:version) installiert.',
+        'module_updated' => 'Spiel-Modul :name auf v:version aktualisiert.',
+        'module_enabled' => 'Spiel-Modul aktiviert.',
+        'module_disabled' => 'Spiel-Modul deaktiviert.',
+        'module_deleted' => 'Spiel-Modul entfernt.',
     ],
 ];

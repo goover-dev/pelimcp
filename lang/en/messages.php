@@ -19,6 +19,8 @@ return [
         'webhooks_description' => 'Receive instant HTTPS webhook alerts on mutating MCP tool calls or blocked/anti-cheat attempts.',
         'snapshots_title' => 'Automatic File Snapshots & 1-Click Rollback',
         'snapshots_description' => 'Previous file contents saved automatically before write_server_file. Click Rollback to restore.',
+        'modules_title' => 'Installed Game Modules (Upload-Only)',
+        'modules_description' => 'Upload declarative .json or .zip game packs (no remote repository access, no executable code). Re-upload the same module ID with a newer version to update.',
         'tool_categories_title' => 'Enabled Tool Categories',
         'tool_categories_description' => 'Choose which tool groups are exposed to connected MCP clients.',
         'connection_title' => 'MCP Client Configuration (Streamable HTTP)',
@@ -80,9 +82,12 @@ return [
         'webhook_url_help' => 'HTTPS public URL only (SSRF-protected). Leave empty to disable webhook alerts.',
         'webhook_on_mutating' => 'Alert on Mutating Tool Calls',
         'webhook_on_denied' => 'Alert on Blocked / Anti-Cheat Attempts',
+        'module_file' => 'Game Module File (.json or .zip)',
+        'module_file_help' => 'Upload a declarative PeliMCP game module JSON (or a .zip containing module.json). Uploading an existing module ID updates it in place.',
     ],
 
     'actions' => [
+        'upload_module' => 'Upload Game Module',
         'configure_server' => 'Configure Server MCP',
         'create_token' => 'Create Admin MCP Token',
         'save_settings' => 'Save Settings',
@@ -116,6 +121,9 @@ return [
         'file' => 'File Path',
         'max_tokens' => 'Max Tokens',
         'name' => 'Name',
+        'version' => 'Version',
+        'match_keywords' => 'Auto-Match Keywords',
+        'configs' => 'Configs',
         'prefix' => 'Prefix',
         'scopes' => 'Scopes',
         'status' => 'Status',
@@ -131,9 +139,11 @@ return [
 
     'labels' => [
         'tokens_count' => 'token(s)',
+        'modules_count' => 'module(s)',
     ],
 
     'empty' => [
+        'modules' => 'No game modules uploaded yet. Click "Upload Game Module" above to import a .json or .zip module (e.g. examples/modules/minecraft-demo.json).',
         'server_overrides' => 'No per-server overrides configured yet. Click "Configure Server MCP" above to enable MCP for a customer server.',
         'tokens' => 'No MCP tokens created yet. Click "Create Admin MCP Token" in the top right to generate one.',
         'logs' => 'No MCP audit entries recorded yet.',
@@ -156,5 +166,10 @@ return [
         'token_revoked' => 'MCP token revoked.',
         'audit_cleared' => 'MCP audit logs cleared.',
         'snapshot_restored' => 'Restored :path from snapshot.',
+        'module_installed' => 'Installed game module :name (v:version).',
+        'module_updated' => 'Updated game module :name to v:version.',
+        'module_enabled' => 'Game module enabled.',
+        'module_disabled' => 'Game module disabled.',
+        'module_deleted' => 'Game module removed.',
     ],
 ];

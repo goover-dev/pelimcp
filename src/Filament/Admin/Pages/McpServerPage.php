@@ -9,6 +9,7 @@ use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -24,9 +25,11 @@ use goover\McpServer\Models\McpFileSnapshot;
 use goover\McpServer\Models\McpServerSetting;
 use goover\McpServer\Models\McpToken;
 use goover\McpServer\Services\AntiCheatGuard;
+use goover\McpServer\Services\GameModuleManager;
 use goover\McpServer\Services\McpSettingsStore;
 use goover\McpServer\Services\McpTokenService;
 use Illuminate\Support\Facades\Schema as DbSchema;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class McpServerPage extends Page implements HasForms
@@ -293,6 +296,43 @@ class McpServerPage extends Page implements HasForms
         return McpFileSnapshot::query()->with('server:id,name,uuid_short')->orderByDesc('id')->limit(15)->get()->all();
     }
 
+    public function toggleGameModule(string $moduleId): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $state = app(GameModuleManager::class)->toggleModule($moduleId);
+        if ($state === null) {
+            return;
+        }
+
+        Notification::make()
+            ->title($state
+                ? trans('pelimcp::messages.notifications.module_enabled')
+                : trans('pelimcp::messages.notifications.module_disabled'))
+            ->success()
+            ->send();
+    }
+
+    public function deleteGameModule(string $moduleId): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        app(GameModuleManager::class)->deleteModule($moduleId);
+
+        Notification::make()
+            ->title(trans('pelimcp::messages.notifications.module_deleted'))
+            ->warning()
+            ->send();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function getGameModules(): array
+    {
+        return app(GameModuleManager::class)->listModules();
+    }
+
     public function clearAuditLogs(): void
     {
         abort_unless(static::canAccess(), 403);
@@ -373,6 +413,45 @@ class McpServerPage extends Page implements HasForms
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('upload_game_module')
+                ->label(trans('pelimcp::messages.actions.upload_module'))
+                ->icon(TablerIcon::Upload)
+                ->color('success')
+                ->schema([
+                    FileUpload::make('module_file')
+                        ->label(trans('pelimcp::messages.fields.module_file'))
+                        ->helperText(trans('pelimcp::messages.fields.module_file_help'))
+                        ->disk('local')
+                        ->directory('pelimcp-uploads')
+                        ->acceptedFileTypes(['application/json', 'application/zip', 'application/x-zip-compressed', '.json', '.zip'])
+                        ->maxSize(512)
+                        ->required(),
+                ])
+                ->action(function (array $data): void {
+                    abort_unless(static::canAccess(), 403);
+
+                    $relative = (string) ($data['module_file'] ?? '');
+                    $disk = Storage::disk('local');
+                    $fullPath = $disk->path($relative);
+
+                    try {
+                        $result = app(GameModuleManager::class)->importFromUploadedFile($fullPath);
+                        $mod = $result['module'];
+
+                        $title = $result['action'] === 'updated'
+                            ? trans('pelimcp::messages.notifications.module_updated', ['name' => $mod['name'], 'version' => $mod['version']])
+                            : trans('pelimcp::messages.notifications.module_installed', ['name' => $mod['name'], 'version' => $mod['version']]);
+
+                        Notification::make()->title($title)->success()->send();
+                    } catch (Throwable $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+                    } finally {
+                        if ($relative !== '' && $disk->exists($relative)) {
+                            $disk->delete($relative);
+                        }
+                    }
+                }),
+
             Action::make('configure_server_mcp')
                 ->label(trans('pelimcp::messages.actions.configure_server'))
                 ->icon(TablerIcon::Server)

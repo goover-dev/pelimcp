@@ -63,6 +63,77 @@
             </div>
         </div>
 
+        {{-- Installed Game Modules (Upload-Only, Offline) --}}
+        <div class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-semibold text-gray-950 dark:text-white">
+                        {{ trans('pelimcp::messages.sections.modules_title') }}
+                    </h3>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">
+                        {{ trans('pelimcp::messages.sections.modules_description') }}
+                    </p>
+                </div>
+                <span class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ count($this->getGameModules()) }} {{ trans('pelimcp::messages.labels.modules_count') }}
+                </span>
+            </div>
+
+            @php($modules = $this->getGameModules())
+            @if (count($modules) === 0)
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ trans('pelimcp::messages.empty.modules') }}</p>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm divide-y divide-gray-200 dark:divide-white/10">
+                        <thead>
+                            <tr class="text-xs uppercase text-gray-500 dark:text-gray-400">
+                                <th class="py-2 pr-4">{{ trans('pelimcp::messages.table.name') }}</th>
+                                <th class="py-2 pr-4">{{ trans('pelimcp::messages.table.version') }}</th>
+                                <th class="py-2 pr-4">{{ trans('pelimcp::messages.table.match_keywords') }}</th>
+                                <th class="py-2 pr-4">{{ trans('pelimcp::messages.table.configs') }}</th>
+                                <th class="py-2 pr-4">{{ trans('pelimcp::messages.table.status') }}</th>
+                                <th class="py-2 text-right">{{ trans('pelimcp::messages.table.actions') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200 dark:divide-white/5">
+                            @foreach ($modules as $mod)
+                                <tr>
+                                    <td class="py-3 pr-4">
+                                        <div class="font-medium text-gray-950 dark:text-white">{{ $mod['name'] }}</div>
+                                        <div class="font-mono text-[11px] text-gray-400">{{ $mod['id'] }} • {{ $mod['author'] ?? 'Unknown' }}</div>
+                                    </td>
+                                    <td class="py-3 pr-4 font-mono text-xs text-sky-400">v{{ $mod['version'] }}</td>
+                                    <td class="py-3 pr-4">
+                                        <div class="flex flex-wrap gap-1">
+                                            @foreach (($mod['match']['keywords'] ?? []) as $kw)
+                                                <span class="rounded bg-gray-500/15 px-1.5 py-0.5 font-mono text-[11px] text-gray-700 dark:text-gray-300">{{ $kw }}</span>
+                                            @endforeach
+                                        </div>
+                                    </td>
+                                    <td class="py-3 pr-4 text-xs text-gray-500 dark:text-gray-400">{{ count($mod['configs'] ?? []) }}</td>
+                                    <td class="py-3 pr-4">
+                                        @if ($mod['enabled'] ?? true)
+                                            <span class="rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs text-emerald-400">{{ trans('pelimcp::messages.status.active') }}</span>
+                                        @else
+                                            <span class="rounded-full bg-gray-500/20 px-2 py-0.5 text-xs text-gray-400">{{ trans('pelimcp::messages.status.disabled') }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-3 text-right whitespace-nowrap space-x-2">
+                                        <x-filament::button size="xs" color="gray" wire:click="toggleGameModule('{{ $mod['id'] }}')">
+                                            {{ ($mod['enabled'] ?? true) ? trans('pelimcp::messages.actions.disable') : trans('pelimcp::messages.actions.enable') }}
+                                        </x-filament::button>
+                                        <x-filament::button size="xs" color="danger" wire:click="deleteGameModule('{{ $mod['id'] }}')">
+                                            {{ trans('pelimcp::messages.actions.remove') }}
+                                        </x-filament::button>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+
         {{-- Per-Server Customer MCP Overrides --}}
         <div class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 space-y-4">
             <div class="flex items-center justify-between">

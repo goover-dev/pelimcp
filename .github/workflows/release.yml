@@ -29,7 +29,9 @@ jobs:
             database \
             routes \
             lang \
-            resources
+            resources \
+            examples \
+            docs
           sha256sum dist/pelimcp.zip > dist/SHA256SUMS
 
       - name: Create GitHub Release

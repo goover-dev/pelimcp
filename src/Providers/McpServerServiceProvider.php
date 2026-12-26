@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace goover\McpServer\Providers;
 
+use goover\McpServer\Services\GameModuleManager;
 use goover\McpServer\Services\McpProtocolHandler;
 use goover\McpServer\Services\McpSettingsStore;
 use goover\McpServer\Services\McpTokenService;
@@ -16,6 +17,7 @@ class McpServerServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(McpSettingsStore::class);
+        $this->app->singleton(GameModuleManager::class);
         $this->app->singleton(McpTokenService::class);
         $this->app->singleton(McpWebhookNotifier::class);
         $this->app->singleton(McpToolRegistry::class);

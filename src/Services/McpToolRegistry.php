@@ -170,6 +170,10 @@ class McpToolRegistry
             'suspend_server' => $this->toolSuspendServer($arguments, $token, true),
             'unsuspend_server' => $this->toolSuspendServer($arguments, $token, false),
             'reinstall_server' => $this->toolReinstallServer($arguments, $token),
+            'list_server_modules' => $this->toolListServerModules($arguments, $token),
+            'read_game_config' => $this->toolReadGameConfig($arguments, $token),
+            'set_game_config_key' => $this->toolSetGameConfigKey($arguments, $token),
+            'diagnose_game_server' => $this->toolDiagnoseGameServer($arguments, $token),
             'list_nodes' => $this->toolListNodes(),
             'get_node' => $this->toolGetNode($arguments),
             'list_eggs' => $this->toolListEggs($arguments),
@@ -789,6 +793,77 @@ class McpToolRegistry
                 ],
             ],
             [
+                'name' => 'list_server_modules',
+                'category' => 'servers',
+                'scope' => 'servers:read',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'List uploaded game modules automatically matched to this server (structured configs, log paths, and prompts).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => ['server' => ['type' => 'string']],
+                ],
+            ],
+            [
+                'name' => 'read_game_config',
+                'category' => 'files',
+                'scope' => 'servers:files:read',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Read and parse a structured game config file defined by an installed game module (secret keys are redacted).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['config_id'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'module_id' => ['type' => 'string', 'description' => 'Optional module ID (e.g. minecraft).'],
+                        'config_id' => ['type' => 'string', 'description' => 'Config ID defined by the module (e.g. server_properties).'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'set_game_config_key',
+                'category' => 'files',
+                'scope' => 'servers:files:write',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Safely update a single key in a module-defined game config (creates rollback snapshot, blocks protected/readonly keys).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['config_id', 'key', 'value'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'module_id' => ['type' => 'string'],
+                        'config_id' => ['type' => 'string'],
+                        'key' => ['type' => 'string'],
+                        'value' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'diagnose_game_server',
+                'category' => 'files',
+                'scope' => 'servers:files:read',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Collect recent log tails defined by the matched game module(s) for structured AI troubleshooting.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'lines' => ['type' => 'integer', 'minimum' => 10, 'maximum' => 200, 'default' => 80],
+                    ],
+                ],
+            ],
+            [
                 'name' => 'list_nodes',
                 'category' => 'nodes',
                 'scope' => 'nodes:read',
@@ -1061,9 +1136,10 @@ class McpToolRegistry
             throw new InvalidArgumentException('Command contains disallowed control characters.');
         }
 
-        // Permanently enforced multi-game Anti-Cheat Guard + optional admin custom rules
+        // Permanently enforced multi-game Anti-Cheat Guard + optional admin & game-module custom rules
         $cfg = $this->settings->all();
-        AntiCheatGuard::assertCommandAllowed($command, $cfg['custom_blocked_commands']);
+        $blocked = array_merge($cfg['custom_blocked_commands'], app(GameModuleManager::class)->extraBlockedCommandsForServer($server));
+        AntiCheatGuard::assertCommandAllowed($command, $blocked);
 
         try {
             $server->send($command);
@@ -1153,9 +1229,10 @@ class McpToolRegistry
             throw new InvalidArgumentException('File content exceeds the 512 KiB MCP safety limit.');
         }
 
-        // Permanently enforced protected/admin/binary file guard + optional admin custom rules
+        // Permanently enforced protected/admin/binary file guard + optional admin & game-module custom rules
         $cfg = $this->settings->all();
-        AntiCheatGuard::assertFileMutationAllowed($path, $cfg['custom_protected_paths']);
+        $protected = array_merge($cfg['custom_protected_paths'], app(GameModuleManager::class)->extraProtectedPathsForServer($server));
+        AntiCheatGuard::assertFileMutationAllowed($path, $protected);
 
         // Automatically snapshot previous file content before overwriting
         $this->saveFileSnapshot($server, $token, $path, $content);

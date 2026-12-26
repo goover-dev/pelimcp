@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-26
+
+### Added
+- **Upload-Only Declarative Game Modules (`GameModuleManager` & `GameConfigParser`)**:
+  - Import and update modular `.json` or `.zip` game packs strictly via Admin UI upload (`/admin/pelimcp` → **Upload Game Module**) — zero remote repository access and zero executable PHP code in modules (rejects `.php`/`.phar`/`.sh`/`.exe`/`.dll`/`.so` and path traversal).
+  - Uploading a module with an existing `id` and a newer SemVer `version` updates it cleanly in place while preserving enabled/disabled state.
+  - Pure-PHP structured config parser & safe single-key updater supporting `properties`, `ini`, `json`, `xml` (7D2D), and `palworld-ini` (`OptionSettings=(...)`) formats.
+  - Additive module Anti-Cheat rules automatically extend `AntiCheatGuard` for matched servers (can only tighten security, never weaken it).
+- **4 New Game Module MCP Tools (43 tools total)**: `list_server_modules`, `read_game_config` (redacts `secret_keys`), `set_game_config_key` (blocks `readonly_keys` + creates rollback snapshot), and `diagnose_game_server`.
+- **Minecraft Demo Module & Authoring Guide**: Added ready-to-upload [`examples/modules/minecraft-demo.json`](examples/modules/minecraft-demo.json) and [`docs/GAME_MODULES.md`](docs/GAME_MODULES.md).
+
 ## [1.2.0] - 2026-12-26
 
 ### Added
