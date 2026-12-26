@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-26
+
+### Fixed
+- **Filament v4 Native UI & Inline Action Buttons**: Replaced raw Tailwind utility divs (missing from Pelican's precompiled CSS bundle) in `pelimcp.blade.php` and `server-pelimcp.blade.php` with native `<x-filament::section>`, `<x-filament::badge>`, `<x-filament::button>`, and scoped CSS styling for crisp spacing, badges, code blocks, and tables.
+- **Direct Section Action Buttons**: Placed `Create Admin MCP Token`, `Upload Game Module`, `Configure Server MCP`, `Clear Audit Logs`, and `Create Server MCP Token` buttons directly in each section's header (`afterHeader` slot) in addition to the page header.
+
 ## [1.3.0] - 2026-12-26
 
 ### Added
