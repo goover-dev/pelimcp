@@ -2,9 +2,9 @@
   "schema_version": 1,
   "id": "motortown",
   "name": "Motor Town: Behind The Wheel",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "gOOvER",
-  "description": "Game module for Motor Town dedicated servers (Proton/Wine). Structured DedicatedServerConfig.json inspection and Unreal log diagnostics.",
+  "description": "Game module for Motor Town dedicated servers (Proton/Wine). Structured DedicatedServerConfig.json inspection, secret redaction, admin-list protection, and log diagnostics.",
   "match": {
     "keywords": ["motortown", "motor town"],
     "egg_uuids": []
@@ -15,11 +15,11 @@
       "path": "/DedicatedServerConfig.json",
       "format": "json",
       "description": "Motor Town DedicatedServerConfig.json (ServerName, MaxPlayers, AllowModdedVehicles, rules).",
-      "secret_keys": ["Password", "HostPassword"],
-      "readonly_keys": ["Port", "QueryPort", "HostPassword"]
+      "secret_keys": ["Password", "HostPassword", "HostWebAPIServerPassword"],
+      "readonly_keys": ["Port", "QueryPort", "HostPassword", "HostWebAPIServerPassword", "HostWebAPIServerPort", "bEnableHostWebAPIServer", "Admins", "PoliceRolePlayers", "bAllowAdminToRemoveAdmin"]
     }
   ],
-  "logs": ["/MotorTown/Saved/Logs/MotorTown.log"],
+  "logs": ["/MotorTown/Saved/Logs/MotorTown.log", "/MotorTown_install.log"],
   "crash_reports_dir": "/MotorTown/Saved/Crashes",
   "anticheat": {
     "blocked_commands": ["cheat", "give", "spawn", "teleport"],
