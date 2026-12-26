@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-12-26
+
+### Changed
+- Set `update_url` in `plugin.json` to the official Pelican Plugin Hub endpoint (`https://pelican.dev/plugins/pelimcp/update.json`).
+- Expanded `README.md` with the complete upload-only Game Module Management guide and full 43-tool reference table.
+
 ## [1.4.0] - 2026-12-26 — First Public Release
 
 > After building and using **PeliMCP** privately for my own Pelican Panel servers and testing workflows, I am publishing the first official public release.
