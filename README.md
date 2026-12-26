@@ -3,7 +3,7 @@
 
   # PeliMCP
 
-  **Admin & Customer MCP Server for Pelican Panel — scoped SHA-256 tokens, per-server customer self-service, Streamable HTTP JSON-RPC 2.0, 24 tools, audit logs, and zero external Composer dependencies.**
+  **Admin & Customer MCP Server for Pelican Panel — hardcoded multi-game Anti-Cheat Guard, OAuth 2.1, Auto-Snapshots/Rollback, 39 scoped tools, webhooks, audit logs, and zero external Composer dependencies.**
 
   [![Code Quality](https://github.com/goover-dev/pelimcp/actions/workflows/code-quality.yml/badge.svg)](https://github.com/goover-dev/pelimcp/actions/workflows/code-quality.yml)
   [![Release](https://github.com/goover-dev/pelimcp/actions/workflows/release.yml/badge.svg)](https://github.com/goover-dev/pelimcp/actions/workflows/release.yml)
@@ -29,7 +29,11 @@ Connect AI assistants and developer tools (such as **Antigravity**, **Claude Des
 
 - **Zero External Dependencies:** Pure PHP 8.3+ / Laravel implementation (`composer_packages: null`) — installs and uninstalls cleanly in under a second.
 - **Streamable HTTP JSON-RPC 2.0 Transport:** Supports MCP protocol versions `2025-03-26` and `2024-11-05` (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, single & batch requests).
-- **24 Scoped MCP Tools** across 13 toggleable categories (Panel, Servers, Power, Console, Files, Backups, Schedules, Databases, Startup/Variables, Network, Nodes, Eggs, Users).
+- **39 Scoped MCP Tools** across 13 toggleable categories (Panel, Servers, Admin Lifecycle, Power, Console, Files + Tail + Snapshots/Rollback, Backups, Schedules + Tasks, Databases, Startup/Variables, Network, Nodes, Eggs, Users).
+- **Hardcoded Multi-Game Anti-Cheat Guard (Always Active, Non-Disableable):** Permanently blocks OP/admin/cheat/spawn/godmode/teleport/Lua commands, command chaining, and admin/binary file tampering (`ops.json`, `serveradmin.xml`, `adminlist.txt`, `*.jar`, `*.sh`, `.env`, etc.) across Minecraft, Rust, ARK, Conan Exiles, 7D2D, Palworld, Valheim, Factorio, Source Engine, and more.
+- **OAuth 2.1 + RFC 7591 (PKCE `S256`) + Bearer Tokens:** Connect both developer IDEs (Antigravity, Cursor, VS Code, Claude Code) and OAuth web clients (ChatGPT Web, Claude.ai Web, Gemini CLI).
+- **Auto-Snapshots & 1-Click Rollback:** Every `write_server_file` saves a snapshot restorable via MCP tool or 1-click button in the Admin & Customer UIs.
+- **Real Pelican Subuser Permission Mapping & SSRF-Protected Discord Webhooks.**
 - **Dual Mode — Admin Ops + Customer Self-Service:**
   - **Admin Panel (`/admin/pelimcp`):** Panel-wide tokens covering all servers, nodes, eggs, users, and audit logs.
   - **Customer Server Panel (`/server/{id}/pelimcp`):** Opt-in per server (or enabled globally). Customers generate their own server-locked tokens with strict tenant isolation — cross-server requests and admin tools are blocked, server suspension immediately blocks access, and owner/subuser membership is verified live on every call.

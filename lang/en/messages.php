@@ -13,6 +13,12 @@ return [
         'customer_settings_description' => 'Allow customers to connect AI assistants to their own servers via /server/{id}/pelimcp with strict tenant isolation.',
         'server_overrides_title' => 'Per-Server Customer MCP Access',
         'server_overrides_description' => 'Enable or restrict customer MCP access, read-only mode, token limits, and scopes for individual servers.',
+        'guardrails_title' => 'Security Guardrails & OAuth 2.1',
+        'guardrails_description' => 'Built-in multi-game Anti-Cheat & Anti-Abuse protection (OP, Give, Spawn, Godmode, Teleport, Lua cheats, admin/binary files) is permanently active and cannot be disabled. Add extra custom rules or toggle OAuth 2.1 below.',
+        'webhooks_title' => 'Discord / Webhook Alerts',
+        'webhooks_description' => 'Receive instant HTTPS webhook alerts on mutating MCP tool calls or blocked/anti-cheat attempts.',
+        'snapshots_title' => 'Automatic File Snapshots & 1-Click Rollback',
+        'snapshots_description' => 'Previous file contents saved automatically before write_server_file. Click Rollback to restore.',
         'tool_categories_title' => 'Enabled Tool Categories',
         'tool_categories_description' => 'Choose which tool groups are exposed to connected MCP clients.',
         'connection_title' => 'MCP Client Configuration (Streamable HTTP)',
@@ -27,6 +33,7 @@ return [
         'navigation_label' => 'MCP Access',
         'page_title' => 'PeliMCP — Server MCP Access',
         'create_token' => 'Create Server MCP Token',
+        'anticheat_notice' => 'Anti-Cheat Guard is permanently active: cheating, OP/admin console commands, command chaining, and protected admin/binary files are always blocked across all games.',
         'read_only_notice' => 'Read-Only mode is enforced on this server by an administrator. Mutating tools (power, console, file writes, backups, schedules, variables) are blocked.',
         'connection_title' => 'Connect Your AI Assistant',
         'connection_description' => 'Tokens created here are strictly scoped to this server only. Add this snippet to Claude Desktop, Cursor, Antigravity, or VS Code.',
@@ -62,6 +69,17 @@ return [
         'rate_limit' => 'Rate Limit (requests/min)',
         'allowed_ips' => 'Allowed IPs / CIDRs (optional)',
         'allowed_ips_help' => 'One IPv4/IPv6 address or CIDR per line. Leave empty to allow any IP.',
+        'oauth_enabled' => 'Enable OAuth 2.1 + Dynamic Client Registration',
+        'oauth_enabled_help' => 'Allows ChatGPT Web, Claude.ai Web, and Gemini CLI to sign in via Pelican Panel (PKCE S256).',
+        'max_snapshots_per_server' => 'Max Auto-Snapshots per Server',
+        'custom_blocked_commands' => 'Extra Custom Blocked Commands',
+        'custom_blocked_commands_help' => 'One command prefix/keyword per line (added on top of the permanent Anti-Cheat Guard).',
+        'custom_protected_paths' => 'Extra Custom Protected File Paths / Globs',
+        'custom_protected_paths_help' => 'One filename or glob per line (added on top of ops.json, *.jar, *.sh, .env, etc.).',
+        'webhook_url' => 'Discord / HTTPS Webhook URL (optional)',
+        'webhook_url_help' => 'HTTPS public URL only (SSRF-protected). Leave empty to disable webhook alerts.',
+        'webhook_on_mutating' => 'Alert on Mutating Tool Calls',
+        'webhook_on_denied' => 'Alert on Blocked / Anti-Cheat Attempts',
     ],
 
     'actions' => [
@@ -70,6 +88,9 @@ return [
         'save_settings' => 'Save Settings',
         'clear_logs' => 'Clear Audit Logs',
         'dismiss' => 'Dismiss',
+        'copy' => 'Copy',
+        'copied' => 'Copied!',
+        'rollback' => 'Rollback',
         'enable' => 'Enable',
         'disable' => 'Disable',
         'revoke' => 'Revoke',
@@ -92,6 +113,7 @@ return [
 
     'table' => [
         'server' => 'Server',
+        'file' => 'File Path',
         'max_tokens' => 'Max Tokens',
         'name' => 'Name',
         'prefix' => 'Prefix',
@@ -115,6 +137,7 @@ return [
         'server_overrides' => 'No per-server overrides configured yet. Click "Configure Server MCP" above to enable MCP for a customer server.',
         'tokens' => 'No MCP tokens created yet. Click "Create Admin MCP Token" in the top right to generate one.',
         'logs' => 'No MCP audit entries recorded yet.',
+        'snapshots' => 'No automatic file snapshots recorded yet.',
     ],
 
     'new_token_banner' => [
@@ -132,5 +155,6 @@ return [
         'token_disabled' => 'MCP token disabled.',
         'token_revoked' => 'MCP token revoked.',
         'audit_cleared' => 'MCP audit logs cleared.',
+        'snapshot_restored' => 'Restored :path from snapshot.',
     ],
 ];

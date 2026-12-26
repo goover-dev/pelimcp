@@ -7,6 +7,7 @@ namespace goover\McpServer\Filament\Server\Pages;
 use App\Enums\TablerIcon;
 use App\Models\Server;
 use App\Models\Subuser;
+use App\Repositories\Daemon\DaemonFileRepository;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\CheckboxList;
@@ -17,7 +18,9 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use goover\McpServer\Models\McpAuditLog;
+use goover\McpServer\Models\McpFileSnapshot;
 use goover\McpServer\Models\McpToken;
+use goover\McpServer\Services\AntiCheatGuard;
 use goover\McpServer\Services\McpSettingsStore;
 use goover\McpServer\Services\McpTokenService;
 use Illuminate\Support\Facades\Schema as DbSchema;
@@ -166,6 +169,58 @@ class ServerMcpPage extends Page
             ->all();
     }
 
+    public function rollbackSnapshot(int $snapshotId): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $server = static::resolveTenantServer();
+        if (! $server instanceof Server || $this->isReadOnlyEnforced()) {
+            return;
+        }
+
+        $snapshot = McpFileSnapshot::query()
+            ->where('id', $snapshotId)
+            ->where('server_id', $server->id)
+            ->first();
+
+        if (! $snapshot instanceof McpFileSnapshot) {
+            return;
+        }
+
+        try {
+            $cfg = app(McpSettingsStore::class)->all();
+            AntiCheatGuard::assertFileMutationAllowed($snapshot->file_path, $cfg['custom_protected_paths']);
+            app(DaemonFileRepository::class)->setServer($server)->putContent($snapshot->file_path, $snapshot->previous_content);
+
+            Notification::make()
+                ->title(trans('pelimcp::messages.notifications.snapshot_restored', ['path' => $snapshot->file_path]))
+                ->success()
+                ->send();
+        } catch (Throwable $e) {
+            Notification::make()
+                ->title($e->getMessage())
+                ->danger()
+                ->send();
+        }
+    }
+
+    /**
+     * @return array<int, McpFileSnapshot>
+     */
+    public function getRecentSnapshots(): array
+    {
+        $server = static::resolveTenantServer();
+        if (! $server instanceof Server || ! DbSchema::hasTable('mcp_file_snapshots')) {
+            return [];
+        }
+
+        return McpFileSnapshot::query()
+            ->where('server_id', $server->id)
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get()
+            ->all();
+    }
+
     /**
      * @return array<int, McpAuditLog>
      */
@@ -211,7 +266,7 @@ class ServerMcpPage extends Page
                 ->schema(function (): array {
                     $server = static::resolveTenantServer();
                     $allowed = $server instanceof Server
-                        ? app(McpSettingsStore::class)->allowedScopesForServer($server->id)
+                        ? app(McpTokenService::class)->allowedScopesForUserOnServer(user()?->id, $server->id)
                         : McpSettingsStore::CUSTOMER_SCOPES;
                     $options = array_intersect_key(McpSettingsStore::customerScopeLabels(), array_flip($allowed));
 

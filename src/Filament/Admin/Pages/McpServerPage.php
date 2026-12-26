@@ -6,6 +6,7 @@ namespace goover\McpServer\Filament\Admin\Pages;
 
 use App\Enums\TablerIcon;
 use App\Models\Server;
+use App\Repositories\Daemon\DaemonFileRepository;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -19,11 +20,14 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use goover\McpServer\Models\McpAuditLog;
+use goover\McpServer\Models\McpFileSnapshot;
 use goover\McpServer\Models\McpServerSetting;
 use goover\McpServer\Models\McpToken;
+use goover\McpServer\Services\AntiCheatGuard;
 use goover\McpServer\Services\McpSettingsStore;
 use goover\McpServer\Services\McpTokenService;
 use Illuminate\Support\Facades\Schema as DbSchema;
+use Throwable;
 
 class McpServerPage extends Page implements HasForms
 {
@@ -66,7 +70,10 @@ class McpServerPage extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->form->fill(app(McpSettingsStore::class)->all());
+        $all = app(McpSettingsStore::class)->all();
+        $all['custom_blocked_commands'] = implode("\n", $all['custom_blocked_commands']);
+        $all['custom_protected_paths'] = implode("\n", $all['custom_protected_paths']);
+        $this->form->fill($all);
     }
 
     public function form(Schema $schema): Schema
@@ -119,6 +126,47 @@ class McpServerPage extends Page implements HasForms
                             ->options(McpSettingsStore::customerScopeLabels())
                             ->columns(2)
                             ->columnSpanFull(),
+                    ]),
+                Section::make(trans('pelimcp::messages.sections.guardrails_title'))
+                    ->description(trans('pelimcp::messages.sections.guardrails_description'))
+                    ->columns(2)
+                    ->schema([
+                        Toggle::make('oauth_enabled')
+                            ->label(trans('pelimcp::messages.fields.oauth_enabled'))
+                            ->helperText(trans('pelimcp::messages.fields.oauth_enabled_help')),
+                        TextInput::make('max_snapshots_per_server')
+                            ->label(trans('pelimcp::messages.fields.max_snapshots_per_server'))
+                            ->numeric()
+                            ->minValue(5)
+                            ->maxValue(100)
+                            ->required(),
+                        Textarea::make('custom_blocked_commands')
+                            ->label(trans('pelimcp::messages.fields.custom_blocked_commands'))
+                            ->placeholder("ban\nkickall")
+                            ->helperText(trans('pelimcp::messages.fields.custom_blocked_commands_help'))
+                            ->rows(3),
+                        Textarea::make('custom_protected_paths')
+                            ->label(trans('pelimcp::messages.fields.custom_protected_paths'))
+                            ->placeholder("*.secret\n/config/private.yml")
+                            ->helperText(trans('pelimcp::messages.fields.custom_protected_paths_help'))
+                            ->rows(3),
+                    ]),
+                Section::make(trans('pelimcp::messages.sections.webhooks_title'))
+                    ->description(trans('pelimcp::messages.sections.webhooks_description'))
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('webhook_url')
+                            ->label(trans('pelimcp::messages.fields.webhook_url'))
+                            ->password()
+                            ->revealable()
+                            ->placeholder('https://discord.com/api/webhooks/...')
+                            ->helperText(trans('pelimcp::messages.fields.webhook_url_help'))
+                            ->extraInputAttributes(['autocomplete' => 'new-password'])
+                            ->columnSpanFull(),
+                        Toggle::make('webhook_on_mutating')
+                            ->label(trans('pelimcp::messages.fields.webhook_on_mutating')),
+                        Toggle::make('webhook_on_denied')
+                            ->label(trans('pelimcp::messages.fields.webhook_on_denied')),
                     ]),
                 Section::make(trans('pelimcp::messages.sections.tool_categories_title'))
                     ->description(trans('pelimcp::messages.sections.tool_categories_description'))
@@ -205,6 +253,44 @@ class McpServerPage extends Page implements HasForms
             ->title(trans('pelimcp::messages.notifications.server_setting_removed'))
             ->warning()
             ->send();
+    }
+
+    public function rollbackSnapshot(int $snapshotId): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $snapshot = McpFileSnapshot::query()->with('server')->find($snapshotId);
+        if (! $snapshot instanceof McpFileSnapshot || ! $snapshot->server instanceof Server) {
+            return;
+        }
+
+        try {
+            $cfg = app(McpSettingsStore::class)->all();
+            AntiCheatGuard::assertFileMutationAllowed($snapshot->file_path, $cfg['custom_protected_paths']);
+            app(DaemonFileRepository::class)->setServer($snapshot->server)->putContent($snapshot->file_path, $snapshot->previous_content);
+
+            Notification::make()
+                ->title(trans('pelimcp::messages.notifications.snapshot_restored', ['path' => $snapshot->file_path]))
+                ->success()
+                ->send();
+        } catch (Throwable $e) {
+            Notification::make()
+                ->title($e->getMessage())
+                ->danger()
+                ->send();
+        }
+    }
+
+    /**
+     * @return array<int, McpFileSnapshot>
+     */
+    public function getRecentSnapshots(): array
+    {
+        if (! DbSchema::hasTable('mcp_file_snapshots')) {
+            return [];
+        }
+
+        return McpFileSnapshot::query()->with('server:id,name,uuid_short')->orderByDesc('id')->limit(15)->get()->all();
     }
 
     public function clearAuditLogs(): void

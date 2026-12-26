@@ -21,6 +21,7 @@ class McpProtocolHandler
     public function __construct(
         protected McpToolRegistry $tools,
         protected McpTokenService $tokens,
+        protected McpWebhookNotifier $webhooks,
     ) {}
 
     /**
@@ -117,7 +118,7 @@ class McpProtocolHandler
             ],
             'serverInfo' => [
                 'name' => 'pelimcp',
-                'version' => '1.1.0',
+                'version' => '1.2.0',
             ],
             'instructions' => 'PeliMCP — MCP Server for Pelican Panel. Use tools/list to inspect available scoped tools. Always verify server identifiers before running mutating power, console, or file write operations.',
         ];
@@ -142,6 +143,10 @@ class McpProtocolHandler
 
             $this->tokens->recordAudit($token, 'tools/call', $name, 'ok', $clientIp, $durationMs, $outcome['summary']);
 
+            if (in_array($name, ['send_power_action', 'send_console_command', 'write_server_file', 'rollback_server_file', 'delete_server_files', 'restore_server_backup', 'delete_server_backup', 'suspend_server', 'reinstall_server'], true)) {
+                $this->webhooks->notify('mutating', "MCP Tool Executed: {$name}", "Token: {$token->name}\nSummary: {$outcome['summary']}", 'info');
+            }
+
             return [
                 'content' => [
                     [
@@ -155,6 +160,10 @@ class McpProtocolHandler
             $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
             $status = $e instanceof RuntimeException ? 'denied' : 'error';
             $this->tokens->recordAudit($token, 'tools/call', $name, $status, $clientIp, $durationMs, $e->getMessage());
+
+            if ($status === 'denied') {
+                $this->webhooks->notify('denied', "MCP Action Blocked: {$name}", "Token: {$token->name}\nIP: " . ($clientIp ?? '-') . "\nReason: {$e->getMessage()}", 'warning');
+            }
 
             return [
                 'content' => [

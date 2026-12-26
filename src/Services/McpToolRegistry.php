@@ -18,6 +18,7 @@ use App\Repositories\Daemon\DaemonFileRepository;
 use App\Repositories\Daemon\DaemonServerRepository;
 use goover\McpServer\Models\McpAuditLog;
 use goover\McpServer\Models\McpToken;
+use goover\McpServer\Services\Concerns\ExtendedMcpTools;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -26,10 +27,13 @@ use Throwable;
 
 class McpToolRegistry
 {
+    use ExtendedMcpTools;
+
     public const MAX_FILE_BYTES = 524288; // 512 KiB
 
     public function __construct(
         protected McpSettingsStore $settings,
+        protected McpTokenService $tokens,
     ) {}
 
     /**
@@ -45,7 +49,7 @@ class McpToolRegistry
             || $token->read_only
             || ($isCustomer && $this->settings->isServerReadOnly((int) $token->server_id));
         $serverAllowedScopes = $isCustomer
-            ? $this->settings->allowedScopesForServer((int) $token->server_id)
+            ? $this->tokens->allowedScopesForUserOnServer($token->user_id, (int) $token->server_id)
             : McpSettingsStore::ALL_SCOPES;
 
         $visible = [];
@@ -117,9 +121,9 @@ class McpToolRegistry
         }
 
         if ($isCustomer) {
-            $serverAllowed = $this->settings->allowedScopesForServer((int) $token->server_id);
+            $serverAllowed = $this->tokens->allowedScopesForUserOnServer($token->user_id, (int) $token->server_id);
             if (! in_array($tool['scope'], $serverAllowed, true)) {
-                throw new RuntimeException("Scope '{$tool['scope']}' is not permitted for customer MCP tokens on this server.");
+                throw new RuntimeException("Scope '{$tool['scope']}' is not permitted for your account/server.");
             }
         }
 
@@ -142,15 +146,30 @@ class McpToolRegistry
             'list_server_files' => $this->toolListServerFiles($arguments, $token),
             'search_server_files' => $this->toolSearchServerFiles($arguments, $token),
             'read_server_file' => $this->toolReadServerFile($arguments, $token),
+            'tail_server_file' => $this->toolTailServerFile($arguments, $token),
+            'get_install_logs' => $this->toolGetInstallLogs($arguments, $token),
             'write_server_file' => $this->toolWriteServerFile($arguments, $token),
+            'list_file_snapshots' => $this->toolListFileSnapshots($arguments, $token),
+            'rollback_server_file' => $this->toolRollbackServerFile($arguments, $token),
+            'create_directory' => $this->toolCreateDirectory($arguments, $token),
+            'rename_server_file' => $this->toolRenameServerFile($arguments, $token),
+            'delete_server_files' => $this->toolDeleteServerFiles($arguments, $token),
             'list_server_backups' => $this->toolListServerBackups($arguments, $token),
             'create_server_backup' => $this->toolCreateServerBackup($arguments, $token),
+            'restore_server_backup' => $this->toolRestoreServerBackup($arguments, $token),
+            'delete_server_backup' => $this->toolDeleteServerBackup($arguments, $token),
             'list_server_schedules' => $this->toolListServerSchedules($arguments, $token),
             'create_server_schedule' => $this->toolCreateServerSchedule($arguments, $token),
+            'create_schedule_task' => $this->toolCreateScheduleTask($arguments, $token),
+            'delete_server_schedule' => $this->toolDeleteServerSchedule($arguments, $token),
             'list_server_databases' => $this->toolListServerDatabases($arguments, $token),
             'get_server_startup' => $this->toolGetServerStartup($arguments, $token),
             'update_server_variable' => $this->toolUpdateServerVariable($arguments, $token),
             'list_server_allocations' => $this->toolListServerAllocations($arguments, $token),
+            'update_server_build' => $this->toolUpdateServerBuild($arguments, $token),
+            'suspend_server' => $this->toolSuspendServer($arguments, $token, true),
+            'unsuspend_server' => $this->toolSuspendServer($arguments, $token, false),
+            'reinstall_server' => $this->toolReinstallServer($arguments, $token),
             'list_nodes' => $this->toolListNodes(),
             'get_node' => $this->toolGetNode($arguments),
             'list_eggs' => $this->toolListEggs($arguments),
@@ -345,6 +364,39 @@ class McpToolRegistry
                 ],
             ],
             [
+                'name' => 'tail_server_file',
+                'category' => 'files',
+                'scope' => 'servers:files:read',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Read the last N lines of a large server log or text file (1-500 lines).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['path'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'path' => ['type' => 'string'],
+                        'lines' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500, 'default' => 100],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'get_install_logs',
+                'category' => 'servers',
+                'scope' => 'servers:read',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Fetch the Wings installation script log for a server.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => ['server' => ['type' => 'string']],
+                ],
+            ],
+            [
                 'name' => 'write_server_file',
                 'category' => 'files',
                 'scope' => 'servers:files:write',
@@ -352,7 +404,7 @@ class McpToolRegistry
                 'mutating' => true,
                 'destructive' => true,
                 'idempotent' => true,
-                'description' => 'Write or overwrite a text/config file inside a server volume (max 512 KiB).',
+                'description' => 'Write or overwrite a text/config file (max 512 KiB). Automatically creates a rollback snapshot and blocks protected/admin/binary files.',
                 'inputSchema' => [
                     'type' => 'object',
                     'required' => ['path', 'content'],
@@ -360,6 +412,99 @@ class McpToolRegistry
                         'server' => ['type' => 'string'],
                         'path' => ['type' => 'string'],
                         'content' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'list_file_snapshots',
+                'category' => 'files',
+                'scope' => 'servers:files:read',
+                'admin_only' => false,
+                'mutating' => false,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'List automatic file snapshots saved before previous write_server_file operations.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'default' => 20],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'rollback_server_file',
+                'category' => 'files',
+                'scope' => 'servers:files:write',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Restore a server file to a previously saved snapshot by snapshot_id.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['snapshot_id'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'snapshot_id' => ['type' => 'integer'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'create_directory',
+                'category' => 'files',
+                'scope' => 'servers:files:write',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Create a new directory inside a server container volume.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['name'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'directory' => ['type' => 'string', 'default' => '/'],
+                        'name' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'rename_server_file',
+                'category' => 'files',
+                'scope' => 'servers:files:write',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => false,
+                'idempotent' => false,
+                'description' => 'Rename or move a file inside a server volume (protected/admin/binary files blocked).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['from', 'to'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'directory' => ['type' => 'string', 'default' => '/'],
+                        'from' => ['type' => 'string'],
+                        'to' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'delete_server_files',
+                'category' => 'files',
+                'scope' => 'servers:files:write',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => true,
+                'idempotent' => false,
+                'description' => 'Delete files inside a server volume (protected/admin/binary files blocked).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['files'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'directory' => ['type' => 'string', 'default' => '/'],
+                        'files' => ['type' => 'array', 'items' => ['type' => 'string']],
                     ],
                 ],
             ],
@@ -393,6 +538,43 @@ class McpToolRegistry
                         'name' => ['type' => 'string', 'maxLength' => 191],
                         'ignored_files' => ['type' => 'array', 'items' => ['type' => 'string']],
                         'is_locked' => ['type' => 'boolean', 'default' => false],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'restore_server_backup',
+                'category' => 'backups',
+                'scope' => 'servers:backups',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => true,
+                'idempotent' => false,
+                'description' => 'Restore a server from a recorded backup UUID via Wings.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['backup_uuid'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'backup_uuid' => ['type' => 'string'],
+                        'truncate' => ['type' => 'boolean', 'default' => false],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'delete_server_backup',
+                'category' => 'backups',
+                'scope' => 'servers:backups',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => true,
+                'idempotent' => false,
+                'description' => 'Delete an unlocked server backup via Wings.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['backup_uuid'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'backup_uuid' => ['type' => 'string'],
                     ],
                 ],
             ],
@@ -432,6 +614,46 @@ class McpToolRegistry
                         'day_of_week' => ['type' => 'string', 'default' => '*'],
                         'is_active' => ['type' => 'boolean', 'default' => true],
                         'only_when_online' => ['type' => 'boolean', 'default' => true],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'create_schedule_task',
+                'category' => 'schedules',
+                'scope' => 'servers:schedules',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => false,
+                'idempotent' => false,
+                'description' => 'Append a command, power, or backup task to an existing server schedule (Anti-Cheat Guard enforced on commands).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['schedule_id', 'action', 'payload'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'schedule_id' => ['type' => 'integer'],
+                        'action' => ['type' => 'string', 'enum' => ['command', 'power', 'backup']],
+                        'payload' => ['type' => 'string'],
+                        'time_offset' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 900, 'default' => 0],
+                        'continue_on_failure' => ['type' => 'boolean', 'default' => false],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'delete_server_schedule',
+                'category' => 'schedules',
+                'scope' => 'servers:schedules',
+                'admin_only' => false,
+                'mutating' => true,
+                'destructive' => true,
+                'idempotent' => false,
+                'description' => 'Delete a schedule and its tasks from a server.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['schedule_id'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'schedule_id' => ['type' => 'integer'],
                     ],
                 ],
             ],
@@ -493,6 +715,76 @@ class McpToolRegistry
                 'description' => 'List IP/port allocations assigned to a server (including primary flag and notes).',
                 'inputSchema' => [
                     'type' => 'object',
+                    'properties' => ['server' => ['type' => 'string']],
+                ],
+            ],
+            [
+                'name' => 'update_server_build',
+                'category' => 'servers',
+                'scope' => 'servers:admin',
+                'admin_only' => true,
+                'mutating' => true,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Update server resource limits (memory, swap, disk, io, cpu, backup/database/allocation limits) and sync Wings (Admin only).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['server'],
+                    'properties' => [
+                        'server' => ['type' => 'string'],
+                        'memory' => ['type' => 'integer', 'minimum' => 0],
+                        'swap' => ['type' => 'integer', 'minimum' => 0],
+                        'disk' => ['type' => 'integer', 'minimum' => 0],
+                        'io' => ['type' => 'integer', 'minimum' => 10, 'maximum' => 1000],
+                        'cpu' => ['type' => 'integer', 'minimum' => 0],
+                        'backup_limit' => ['type' => 'integer', 'minimum' => 0],
+                        'database_limit' => ['type' => 'integer', 'minimum' => 0],
+                        'allocation_limit' => ['type' => 'integer', 'minimum' => 0],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'suspend_server',
+                'category' => 'servers',
+                'scope' => 'servers:admin',
+                'admin_only' => true,
+                'mutating' => true,
+                'destructive' => true,
+                'idempotent' => true,
+                'description' => 'Suspend a server and sync status to Wings (Admin only).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['server'],
+                    'properties' => ['server' => ['type' => 'string']],
+                ],
+            ],
+            [
+                'name' => 'unsuspend_server',
+                'category' => 'servers',
+                'scope' => 'servers:admin',
+                'admin_only' => true,
+                'mutating' => true,
+                'destructive' => false,
+                'idempotent' => true,
+                'description' => 'Unsuspend a server and sync status to Wings (Admin only).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['server'],
+                    'properties' => ['server' => ['type' => 'string']],
+                ],
+            ],
+            [
+                'name' => 'reinstall_server',
+                'category' => 'servers',
+                'scope' => 'servers:admin',
+                'admin_only' => true,
+                'mutating' => true,
+                'destructive' => true,
+                'idempotent' => false,
+                'description' => 'Trigger a server reinstall via Wings (Admin only).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'required' => ['server'],
                     'properties' => ['server' => ['type' => 'string']],
                 ],
             ],
@@ -769,6 +1061,10 @@ class McpToolRegistry
             throw new InvalidArgumentException('Command contains disallowed control characters.');
         }
 
+        // Permanently enforced multi-game Anti-Cheat Guard + optional admin custom rules
+        $cfg = $this->settings->all();
+        AntiCheatGuard::assertCommandAllowed($command, $cfg['custom_blocked_commands']);
+
         try {
             $server->send($command);
         } catch (Throwable $e) {
@@ -856,6 +1152,13 @@ class McpToolRegistry
         if (strlen($content) > self::MAX_FILE_BYTES) {
             throw new InvalidArgumentException('File content exceeds the 512 KiB MCP safety limit.');
         }
+
+        // Permanently enforced protected/admin/binary file guard + optional admin custom rules
+        $cfg = $this->settings->all();
+        AntiCheatGuard::assertFileMutationAllowed($path, $cfg['custom_protected_paths']);
+
+        // Automatically snapshot previous file content before overwriting
+        $this->saveFileSnapshot($server, $token, $path, $content);
 
         try {
             app(DaemonFileRepository::class)->setServer($server)->putContent($path, $content);

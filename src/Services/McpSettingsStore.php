@@ -39,6 +39,7 @@ class McpSettingsStore
         'servers:databases',
         'servers:startup',
         'servers:network',
+        'servers:admin',
         'nodes:read',
         'eggs:read',
         'users:read',
@@ -68,7 +69,14 @@ class McpSettingsStore
      *     allow_customer_mcp: bool,
      *     customer_enable_all_servers: bool,
      *     customer_max_tokens: int,
-     *     customer_allowed_scopes: array<int, string>
+     *     customer_allowed_scopes: array<int, string>,
+     *     oauth_enabled: bool,
+     *     max_snapshots_per_server: int,
+     *     custom_blocked_commands: array<int, string>,
+     *     custom_protected_paths: array<int, string>,
+     *     webhook_url: string,
+     *     webhook_on_mutating: bool,
+     *     webhook_on_denied: bool
      * }
      */
     public function all(): array
@@ -84,6 +92,13 @@ class McpSettingsStore
             'customer_enable_all_servers' => false,
             'customer_max_tokens' => 5,
             'customer_allowed_scopes' => self::CUSTOMER_SCOPES,
+            'oauth_enabled' => true,
+            'max_snapshots_per_server' => 20,
+            'custom_blocked_commands' => [],
+            'custom_protected_paths' => [],
+            'webhook_url' => '',
+            'webhook_on_mutating' => true,
+            'webhook_on_denied' => true,
         ];
 
         $path = $this->storagePath();
@@ -115,6 +130,13 @@ class McpSettingsStore
             'customer_enable_all_servers' => (bool) ($decoded['customer_enable_all_servers'] ?? $defaults['customer_enable_all_servers']),
             'customer_max_tokens' => max(1, min(50, (int) ($decoded['customer_max_tokens'] ?? $defaults['customer_max_tokens']))),
             'customer_allowed_scopes' => $customerScopes,
+            'oauth_enabled' => (bool) ($decoded['oauth_enabled'] ?? $defaults['oauth_enabled']),
+            'max_snapshots_per_server' => max(5, min(100, (int) ($decoded['max_snapshots_per_server'] ?? $defaults['max_snapshots_per_server']))),
+            'custom_blocked_commands' => $this->normalizeLines($decoded['custom_blocked_commands'] ?? []),
+            'custom_protected_paths' => $this->normalizeLines($decoded['custom_protected_paths'] ?? []),
+            'webhook_url' => trim((string) ($decoded['webhook_url'] ?? '')),
+            'webhook_on_mutating' => (bool) ($decoded['webhook_on_mutating'] ?? $defaults['webhook_on_mutating']),
+            'webhook_on_denied' => (bool) ($decoded['webhook_on_denied'] ?? $defaults['webhook_on_denied']),
         ];
     }
 
@@ -144,6 +166,19 @@ class McpSettingsStore
             'customer_enable_all_servers' => (bool) ($input['customer_enable_all_servers'] ?? $current['customer_enable_all_servers']),
             'customer_max_tokens' => max(1, min(50, (int) ($input['customer_max_tokens'] ?? $current['customer_max_tokens']))),
             'customer_allowed_scopes' => $customerScopes,
+            'oauth_enabled' => (bool) ($input['oauth_enabled'] ?? $current['oauth_enabled']),
+            'max_snapshots_per_server' => max(5, min(100, (int) ($input['max_snapshots_per_server'] ?? $current['max_snapshots_per_server']))),
+            'custom_blocked_commands' => array_key_exists('custom_blocked_commands', $input)
+                ? $this->normalizeLines($input['custom_blocked_commands'])
+                : $current['custom_blocked_commands'],
+            'custom_protected_paths' => array_key_exists('custom_protected_paths', $input)
+                ? $this->normalizeLines($input['custom_protected_paths'])
+                : $current['custom_protected_paths'],
+            'webhook_url' => array_key_exists('webhook_url', $input)
+                ? trim((string) $input['webhook_url'])
+                : $current['webhook_url'],
+            'webhook_on_mutating' => (bool) ($input['webhook_on_mutating'] ?? $current['webhook_on_mutating']),
+            'webhook_on_denied' => (bool) ($input['webhook_on_denied'] ?? $current['webhook_on_denied']),
         ];
 
         $path = $this->storagePath();
@@ -256,6 +291,7 @@ class McpSettingsStore
             'servers:databases' => 'servers:databases — List server databases (no passwords)',
             'servers:startup' => 'servers:startup — Inspect startup & update editable variables',
             'servers:network' => 'servers:network — List server IP/port allocations',
+            'servers:admin' => 'servers:admin — Suspend, unsuspend, reinstall & resize server limits (Admin)',
             'nodes:read' => 'nodes:read — List nodes, capacity & allocations (Admin)',
             'eggs:read' => 'eggs:read — List eggs, variables & startup commands (Admin)',
             'users:read' => 'users:read — List panel users (Admin, no secrets)',
@@ -268,6 +304,24 @@ class McpSettingsStore
     public static function customerScopeLabels(): array
     {
         return array_intersect_key(self::scopeLabels(), array_flip(self::CUSTOMER_SCOPES));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function normalizeLines(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = preg_split('/[\r\n,]+/', $value) ?: [];
+        }
+        if (! is_array($value)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(array_map(
+            static fn ($v): string => trim((string) $v),
+            $value,
+        ), static fn (string $v): bool => $v !== '')));
     }
 
     protected function storagePath(): string

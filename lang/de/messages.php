@@ -13,6 +13,12 @@ return [
         'customer_settings_description' => 'Ermögliche Kunden, KI-Assistenten per /server/{id}/pelimcp mit strikter Mandanten-Isolation an ihre eigenen Server anzubinden.',
         'server_overrides_title' => 'Pro-Server Kunden-MCP-Freigaben',
         'server_overrides_description' => 'Aktiviere oder begrenze Kunden-MCP, Read-Only-Modus, Token-Limits und Scopes gezielt für einzelne Server.',
+        'guardrails_title' => 'Sicherheits-Guardrails & OAuth 2.1',
+        'guardrails_description' => 'Der eingebaute Multi-Game-Anti-Cheat-Schutz (OP, Give, Spawn, Godmode, Teleport, Lua-Cheats, Admin-/Binärdateien) ist dauerhaft aktiv und nicht abschaltbar. Unten kannst du zusätzliche Regeln & OAuth 2.1 steuern.',
+        'webhooks_title' => 'Discord / Webhook-Benachrichtigungen',
+        'webhooks_description' => 'Erhalte sofortige HTTPS-Webhook-Alerts bei schreibenden MCP-Aktionen oder blockierten Anti-Cheat-Versuchen.',
+        'snapshots_title' => 'Automatische Datei-Snapshots & 1-Klick-Rollback',
+        'snapshots_description' => 'Vor jedem write_server_file automatisch gesicherte Dateistände. Klicke auf Rollback zum Wiederherstellen.',
         'tool_categories_title' => 'Aktivierte Tool-Kategorien',
         'tool_categories_description' => 'Wähle aus, welche Tool-Gruppen für verbundene MCP-Clients freigegeben sind.',
         'connection_title' => 'MCP-Client-Konfiguration (Streamable HTTP)',
@@ -27,6 +33,7 @@ return [
         'navigation_label' => 'MCP-Zugriff',
         'page_title' => 'PeliMCP — Server-MCP-Zugriff',
         'create_token' => 'Server-MCP-Token erstellen',
+        'anticheat_notice' => 'Anti-Cheat Guard ist dauerhaft aktiv: Cheat-, OP-/Admin-Konsolenbefehle, Command-Chaining und geschützte Admin-/Binärdateien sind spielübergreifend immer blockiert.',
         'read_only_notice' => 'Auf diesem Server ist der Read-Only-Modus durch einen Administrator aktiv. Schreibende Tools (Power, Konsole, Datei-Schreiben, Backups, Schedules, Variablen) sind gesperrt.',
         'connection_title' => 'KI-Assistent verbinden',
         'connection_description' => 'Hier erstellte Tokens gelten ausschließlich für diesen einen Server. Füge dieses Snippet in Claude Desktop, Cursor, Antigravity oder VS Code ein.',
@@ -62,6 +69,17 @@ return [
         'rate_limit' => 'Rate-Limit (Anfragen/Min)',
         'allowed_ips' => 'Erlaubte IPs / CIDRs (optional)',
         'allowed_ips_help' => 'Eine IPv4/IPv6-Adresse oder CIDR pro Zeile. Leer lassen für alle IPs.',
+        'oauth_enabled' => 'OAuth 2.1 + Dynamic Client Registration aktivieren',
+        'oauth_enabled_help' => 'Ermöglicht ChatGPT Web, Claude.ai Web & Gemini CLI die Anmeldung per Pelican-Login (PKCE S256).',
+        'max_snapshots_per_server' => 'Max. Auto-Snapshots pro Server',
+        'custom_blocked_commands' => 'Zusätzliche blockierte Konsolenbefehle',
+        'custom_blocked_commands_help' => 'Ein Befehlspräfix/Stichwort pro Zeile (ergänzt den dauerhaft aktiven Anti-Cheat Guard).',
+        'custom_protected_paths' => 'Zusätzliche geschützte Dateipfade / Globs',
+        'custom_protected_paths_help' => 'Ein Dateiname oder Glob pro Zeile (ergänzt ops.json, *.jar, *.sh, .env usw.).',
+        'webhook_url' => 'Discord / HTTPS Webhook-URL (optional)',
+        'webhook_url_help' => 'Nur öffentliche HTTPS-URLs (SSRF-geschützt). Leer lassen zum Deaktivieren.',
+        'webhook_on_mutating' => 'Bei schreibenden Tool-Aufrufen benachrichtigen',
+        'webhook_on_denied' => 'Bei blockierten / Anti-Cheat-Versuchen benachrichtigen',
     ],
 
     'actions' => [
@@ -70,6 +88,9 @@ return [
         'save_settings' => 'Einstellungen speichern',
         'clear_logs' => 'Audit-Logs leeren',
         'dismiss' => 'Schließen',
+        'copy' => 'Kopieren',
+        'copied' => 'Kopiert!',
+        'rollback' => 'Rollback',
         'enable' => 'Aktivieren',
         'disable' => 'Deaktivieren',
         'revoke' => 'Widerrufen',
@@ -92,6 +113,7 @@ return [
 
     'table' => [
         'server' => 'Server',
+        'file' => 'Dateipfad',
         'max_tokens' => 'Max. Tokens',
         'name' => 'Name',
         'prefix' => 'Präfix',
@@ -115,6 +137,7 @@ return [
         'server_overrides' => 'Noch keine Pro-Server-Freigaben angelegt. Klicke oben auf „Server-MCP konfigurieren“, um MCP für einen Kunden-Server freizuschalten.',
         'tokens' => 'Noch keine MCP-Tokens erstellt. Klicke oben rechts auf „Admin-MCP-Token erstellen“.',
         'logs' => 'Noch keine MCP-Audit-Einträge vorhanden.',
+        'snapshots' => 'Noch keine automatischen Datei-Snapshots vorhanden.',
     ],
 
     'new_token_banner' => [
@@ -132,5 +155,6 @@ return [
         'token_disabled' => 'MCP-Token deaktiviert.',
         'token_revoked' => 'MCP-Token widerrufen.',
         'audit_cleared' => 'MCP-Audit-Logs geleert.',
+        'snapshot_restored' => ':path aus Snapshot wiederhergestellt.',
     ],
 ];

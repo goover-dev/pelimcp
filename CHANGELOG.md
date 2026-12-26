@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- **Hardcoded Multi-Game Anti-Cheat & Anti-Abuse Guard (`AntiCheatGuard`)**: Permanently active and cannot be disabled. Blocks OP/admin escalation, item/entity spawning, godmode, fly/noclip, teleportation, Lua cheats, and command chaining (`;`, `|`, `&`, backticks, newlines) across Minecraft, Rust, ARK (ASE/ASA), Conan Exiles, 7 Days to Die, Palworld, Valheim, Factorio, Project Zomboid, Source Engine (CS2/GMod/TF2), Unturned, and Terraria — in both `send_console_command` and `create_schedule_task`. Also permanently blocks modifying/deleting admin/system/binary files (`ops.json`, `permissions.json`, `adminlist.txt`, `serveradmin.xml`, `users.cfg`, `eula.txt`, `.env`, `*.jar`, `*.sh`, `*.exe`, `*.dll`, `*.so`, etc.).
+- **OAuth 2.1 + RFC 7591 Dynamic Client Registration (Optional, toggleable)**: Exposes `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/api/mcp/oauth/register`, `/mcp/oauth/authorize` (Pelican consent UI with server & scope selection), and `/api/mcp/oauth/token` (PKCE `S256`) so ChatGPT Web, Claude.ai Web, and Gemini CLI can sign in directly.
+- **Automatic File Snapshots & 1-Click Rollback**: Every `write_server_file` automatically stores a rollback snapshot (`mcp_file_snapshots`) restorable via `rollback_server_file` or a 1-click Rollback button in both Admin and Customer UIs.
+- **15 New MCP Tools (39 tools total)**:
+  - Logs & Snapshots: `tail_server_file`, `get_install_logs`, `list_file_snapshots`, `rollback_server_file`
+  - File Ops: `create_directory`, `rename_server_file`, `delete_server_files`
+  - Backup Ops: `restore_server_backup`, `delete_server_backup`
+  - Schedule Ops: `create_schedule_task`, `delete_server_schedule`
+  - Admin Lifecycle (`servers:admin`, admin-only): `update_server_build`, `suspend_server`, `unsuspend_server`, `reinstall_server`
+- **Live Pelican Subuser Permission Intersection**: Customer token scopes are automatically intersected with the user's real Pelican Subuser permissions (`control.console`, `file.read`, `file.update`, `control.start`, `backup.create`, etc.).
+- **Discord / HTTPS Webhook Alerts (SSRF-Protected)**: Optional alerts on mutating tool calls and blocked/anti-cheat attempts, plus custom admin blocked command & protected path rules.
+- **CORS (`OPTIONS /api/mcp`)** with `Access-Control-Expose-Headers: Mcp-Session-Id` for MCP Inspector and browser-based clients.
+- **UI Copy Buttons**: One-click Copy buttons for generated tokens and client JSON configs in both Admin and Customer panels.
+
+### Fixed
+- **SQLite Migration Rollback**: Drop `server_id` indexes before dropping columns in `2026_12_26_000002_add_customer_mcp_and_server_scoping.php` so `p:plugin:uninstall pelimcp` rolls back cleanly on SQLite.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added

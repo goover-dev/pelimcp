@@ -42,7 +42,7 @@ class McpTokenService
             if ($existing >= $maxTokens) {
                 throw new RuntimeException("Maximum number of MCP tokens ({$maxTokens}) reached for this server.");
             }
-            $permittedPool = $settings->allowedScopesForServer($serverId);
+            $permittedPool = $this->allowedScopesForUserOnServer($userId, $serverId);
         } else {
             $permittedPool = McpSettingsStore::ALL_SCOPES;
         }
@@ -79,6 +79,64 @@ class McpTokenService
             'token' => $token,
             'plain_text' => $plainText,
         ];
+    }
+
+    /**
+     * Intersect server-allowed customer scopes with a user's live Pelican subuser permissions.
+     * Owners and Admins receive the full server-allowed scope list; Subusers only get scopes
+     * matching their granted Pelican permissions.
+     *
+     * @return array<int, string>
+     */
+    public function allowedScopesForUserOnServer(?int $userId, int $serverId): array
+    {
+        $serverScopes = app(McpSettingsStore::class)->allowedScopesForServer($serverId);
+        if ($userId === null) {
+            return $serverScopes;
+        }
+
+        $server = Server::query()->find($serverId);
+        $user = User::query()->find($userId);
+        if (! $server instanceof Server || ! $user instanceof User) {
+            return [];
+        }
+
+        if ((method_exists($user, 'isAdmin') && $user->isAdmin()) || (int) $server->owner_id === (int) $user->id) {
+            return $serverScopes;
+        }
+
+        $subuser = Subuser::query()
+            ->where('server_id', $serverId)
+            ->where('user_id', $userId)
+            ->first();
+
+        if (! $subuser instanceof Subuser) {
+            return [];
+        }
+
+        $perms = is_array($subuser->permissions) ? $subuser->permissions : [];
+        $permMap = [
+            'servers:read' => ['control.console', 'websocket.connect', 'file.read'],
+            'servers:power' => ['control.start', 'control.stop', 'control.restart'],
+            'servers:console' => ['control.console'],
+            'servers:files:read' => ['file.read', 'file.read-content'],
+            'servers:files:write' => ['file.update', 'file.create', 'file.delete'],
+            'servers:backups' => ['backup.read', 'backup.create', 'backup.restore'],
+            'servers:schedules' => ['schedule.read', 'schedule.create', 'schedule.update'],
+            'servers:databases' => ['database.read'],
+            'servers:startup' => ['startup.read', 'startup.update'],
+            'servers:network' => ['allocation.read'],
+        ];
+
+        $granted = [];
+        foreach ($serverScopes as $scope) {
+            $requiredAny = $permMap[$scope] ?? [];
+            if ($requiredAny === [] || array_intersect($requiredAny, $perms) !== []) {
+                $granted[] = $scope;
+            }
+        }
+
+        return $granted;
     }
 
     /**
