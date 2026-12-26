@@ -202,7 +202,7 @@
                                             @endforeach
                                         </div>
                                     </td>
-                                    <td>
+                                    <td style="white-space:nowrap;">
                                         @if (! $token->enabled)
                                             <x-filament::badge color="gray">{{ trans('pelimcp::messages.status.disabled') }}</x-filament::badge>
                                         @elseif ($token->isExpired())
@@ -211,8 +211,8 @@
                                             <x-filament::badge color="success">{{ trans('pelimcp::messages.status.active') }}</x-filament::badge>
                                         @endif
                                     </td>
-                                    <td style="font-size:0.78rem; opacity:0.75;">{{ $token->last_used_at ? $token->last_used_at->diffForHumans() : '—' }}</td>
-                                    <td style="font-size:0.78rem; opacity:0.75;">{{ $token->expires_at ? $token->expires_at->format('Y-m-d') : trans('pelimcp::messages.expiry.never') }}</td>
+                                    <td style="font-size:0.78rem; opacity:0.75; white-space:nowrap;">{{ $token->last_used_at ? $token->last_used_at->diffForHumans() : '—' }}</td>
+                                    <td style="font-size:0.78rem; opacity:0.75; white-space:nowrap;">{{ $token->expires_at ? $token->expires_at->format('Y-m-d') : trans('pelimcp::messages.expiry.never') }}</td>
                                     <td style="text-align:right; white-space:nowrap;">
                                         <div class="pelimcp-btn-group">
                                             <x-filament::button size="xs" color="gray" wire:click="toggleToken({{ $token->id }})">
