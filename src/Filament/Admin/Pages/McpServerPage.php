@@ -29,9 +29,9 @@ class McpServerPage extends Page implements HasForms
 
     protected static string|\BackedEnum|null $navigationIcon = TablerIcon::Cpu;
 
-    protected static ?string $slug = 'mcp-server';
+    protected static ?string $slug = 'pelimcp';
 
-    protected string $view = 'mcp-server::mcp-server';
+    protected string $view = 'pelimcp::pelimcp';
 
     /** @var array<string, mixed>|null */
     public ?array $data = [];
@@ -42,12 +42,12 @@ class McpServerPage extends Page implements HasForms
 
     public static function getNavigationLabel(): string
     {
-        return trans('mcp-server::messages.navigation_label');
+        return trans('pelimcp::messages.navigation_label');
     }
 
     public function getTitle(): string
     {
-        return trans('mcp-server::messages.page_title');
+        return trans('pelimcp::messages.page_title');
     }
 
     public static function getNavigationGroup(): ?string
@@ -71,33 +71,33 @@ class McpServerPage extends Page implements HasForms
     {
         return $schema
             ->components([
-                Section::make(trans('mcp-server::messages.sections.global_settings_title'))
-                    ->description(trans('mcp-server::messages.sections.global_settings_description'))
+                Section::make(trans('pelimcp::messages.sections.global_settings_title'))
+                    ->description(trans('pelimcp::messages.sections.global_settings_description'))
                     ->columns(2)
                     ->schema([
                         Toggle::make('enabled')
-                            ->label(trans('mcp-server::messages.fields.enabled'))
-                            ->helperText(trans('mcp-server::messages.fields.enabled_help')),
+                            ->label(trans('pelimcp::messages.fields.enabled'))
+                            ->helperText(trans('pelimcp::messages.fields.enabled_help')),
                         Toggle::make('read_only_mode')
-                            ->label(trans('mcp-server::messages.fields.read_only_mode'))
-                            ->helperText(trans('mcp-server::messages.fields.read_only_mode_help')),
+                            ->label(trans('pelimcp::messages.fields.read_only_mode'))
+                            ->helperText(trans('pelimcp::messages.fields.read_only_mode_help')),
                         Toggle::make('audit_logging')
-                            ->label(trans('mcp-server::messages.fields.audit_logging')),
+                            ->label(trans('pelimcp::messages.fields.audit_logging')),
                         TextInput::make('default_rate_limit')
-                            ->label(trans('mcp-server::messages.fields.default_rate_limit'))
+                            ->label(trans('pelimcp::messages.fields.default_rate_limit'))
                             ->numeric()
                             ->minValue(5)
                             ->maxValue(1000)
                             ->required(),
                         TextInput::make('audit_retention_days')
-                            ->label(trans('mcp-server::messages.fields.audit_retention_days'))
+                            ->label(trans('pelimcp::messages.fields.audit_retention_days'))
                             ->numeric()
                             ->minValue(1)
                             ->maxValue(365)
                             ->required(),
                     ]),
-                Section::make(trans('mcp-server::messages.sections.tool_categories_title'))
-                    ->description(trans('mcp-server::messages.sections.tool_categories_description'))
+                Section::make(trans('pelimcp::messages.sections.tool_categories_title'))
+                    ->description(trans('pelimcp::messages.sections.tool_categories_description'))
                     ->schema([
                         CheckboxList::make('enabled_categories')
                             ->hiddenLabel()
@@ -116,7 +116,7 @@ class McpServerPage extends Page implements HasForms
         app(McpSettingsStore::class)->save($state);
 
         Notification::make()
-            ->title(trans('mcp-server::messages.notifications.settings_saved'))
+            ->title(trans('pelimcp::messages.notifications.settings_saved'))
             ->success()
             ->send();
     }
@@ -135,8 +135,8 @@ class McpServerPage extends Page implements HasForms
 
         Notification::make()
             ->title($token->enabled
-                ? trans('mcp-server::messages.notifications.token_enabled')
-                : trans('mcp-server::messages.notifications.token_disabled'))
+                ? trans('pelimcp::messages.notifications.token_enabled')
+                : trans('pelimcp::messages.notifications.token_disabled'))
             ->success()
             ->send();
     }
@@ -148,7 +148,7 @@ class McpServerPage extends Page implements HasForms
         McpToken::query()->where('id', $tokenId)->delete();
 
         Notification::make()
-            ->title(trans('mcp-server::messages.notifications.token_revoked'))
+            ->title(trans('pelimcp::messages.notifications.token_revoked'))
             ->warning()
             ->send();
     }
@@ -162,7 +162,7 @@ class McpServerPage extends Page implements HasForms
         }
 
         Notification::make()
-            ->title(trans('mcp-server::messages.notifications.audit_cleared'))
+            ->title(trans('pelimcp::messages.notifications.audit_cleared'))
             ->success()
             ->send();
     }
@@ -208,7 +208,7 @@ class McpServerPage extends Page implements HasForms
 
         return json_encode([
             'mcpServers' => [
-                'pelican' => [
+                'pelimcp' => [
                     'url' => $this->getEndpointUrl(),
                     'headers' => [
                         'Authorization' => 'Bearer ' . $tokenPlaceholder,
@@ -222,46 +222,46 @@ class McpServerPage extends Page implements HasForms
     {
         return [
             Action::make('create_token')
-                ->label(trans('mcp-server::messages.actions.create_token'))
+                ->label(trans('pelimcp::messages.actions.create_token'))
                 ->icon(TablerIcon::Key)
                 ->color('primary')
                 ->schema([
                     TextInput::make('name')
-                        ->label(trans('mcp-server::messages.fields.token_name'))
+                        ->label(trans('pelimcp::messages.fields.token_name'))
                         ->placeholder('Claude Desktop / Antigravity')
                         ->required()
                         ->maxLength(120),
                     CheckboxList::make('scopes')
-                        ->label(trans('mcp-server::messages.fields.scopes'))
+                        ->label(trans('pelimcp::messages.fields.scopes'))
                         ->options(McpSettingsStore::scopeLabels())
                         ->default(['panel:read', 'servers:read', 'nodes:read', 'eggs:read'])
                         ->required()
                         ->columns(1),
                     Toggle::make('read_only')
-                        ->label(trans('mcp-server::messages.fields.token_read_only'))
+                        ->label(trans('pelimcp::messages.fields.token_read_only'))
                         ->default(false),
                     Select::make('expires_in_days')
-                        ->label(trans('mcp-server::messages.fields.expires_in'))
+                        ->label(trans('pelimcp::messages.fields.expires_in'))
                         ->options([
-                            '0' => trans('mcp-server::messages.expiry.never'),
-                            '7' => trans('mcp-server::messages.expiry.7_days'),
-                            '30' => trans('mcp-server::messages.expiry.30_days'),
-                            '90' => trans('mcp-server::messages.expiry.90_days'),
-                            '365' => trans('mcp-server::messages.expiry.365_days'),
+                            '0' => trans('pelimcp::messages.expiry.never'),
+                            '7' => trans('pelimcp::messages.expiry.7_days'),
+                            '30' => trans('pelimcp::messages.expiry.30_days'),
+                            '90' => trans('pelimcp::messages.expiry.90_days'),
+                            '365' => trans('pelimcp::messages.expiry.365_days'),
                         ])
                         ->default('90')
                         ->required(),
                     TextInput::make('rate_limit_per_minute')
-                        ->label(trans('mcp-server::messages.fields.rate_limit'))
+                        ->label(trans('pelimcp::messages.fields.rate_limit'))
                         ->numeric()
                         ->minValue(5)
                         ->maxValue(1000)
                         ->default(fn (): int => app(McpSettingsStore::class)->all()['default_rate_limit'])
                         ->required(),
                     Textarea::make('allowed_ips')
-                        ->label(trans('mcp-server::messages.fields.allowed_ips'))
+                        ->label(trans('pelimcp::messages.fields.allowed_ips'))
                         ->placeholder("192.168.1.0/24\n10.0.0.5")
-                        ->helperText(trans('mcp-server::messages.fields.allowed_ips_help'))
+                        ->helperText(trans('pelimcp::messages.fields.allowed_ips_help'))
                         ->rows(3),
                 ])
                 ->action(function (array $data): void {
@@ -284,14 +284,14 @@ class McpServerPage extends Page implements HasForms
                     $this->newlyCreatedTokenName = $created['token']->name;
 
                     Notification::make()
-                        ->title(trans('mcp-server::messages.notifications.token_created'))
-                        ->body(trans('mcp-server::messages.notifications.token_created_body'))
+                        ->title(trans('pelimcp::messages.notifications.token_created'))
+                        ->body(trans('pelimcp::messages.notifications.token_created_body'))
                         ->success()
                         ->send();
                 }),
 
             Action::make('clear_audit_logs')
-                ->label(trans('mcp-server::messages.actions.clear_logs'))
+                ->label(trans('pelimcp::messages.actions.clear_logs'))
                 ->icon(TablerIcon::Trash)
                 ->color('danger')
                 ->requiresConfirmation()

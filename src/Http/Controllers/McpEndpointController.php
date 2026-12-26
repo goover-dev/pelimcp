@@ -106,8 +106,8 @@ class McpEndpointController extends Controller
 
         return response()->json([
             'server' => [
-                'name' => 'pelican-mcp-server',
-                'version' => '1.0.0',
+                'name' => 'pelimcp',
+                'version' => '1.0.1',
                 'protocolVersions' => McpProtocolHandler::SUPPORTED_VERSIONS,
                 'transport' => 'streamable-http',
             ],

@@ -45,7 +45,7 @@ class AuthenticateMcpToken
             return $this->jsonRpcError(403, -32003, 'Client IP address is not permitted for this MCP token.');
         }
 
-        $rateKey = 'mcp-server:token:' . $token->id;
+        $rateKey = 'pelimcp:token:' . $token->id;
         $maxAttempts = max(5, $token->rate_limit_per_minute);
         if (RateLimiter::tooManyAttempts($rateKey, $maxAttempts)) {
             $retryAfter = RateLimiter::availableIn($rateKey);

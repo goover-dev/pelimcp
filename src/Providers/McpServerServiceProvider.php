@@ -26,7 +26,7 @@ class McpServerServiceProvider extends ServiceProvider
 
         $this->loadMigrationsFrom($basePath . '/database/migrations');
         $this->loadRoutesFrom($basePath . '/routes/api.php');
-        $this->loadViewsFrom($basePath . '/resources/views', 'mcp-server');
-        $this->loadTranslationsFrom($basePath . '/lang', 'mcp-server');
+        $this->loadViewsFrom($basePath . '/resources/views', 'pelimcp');
+        $this->loadTranslationsFrom($basePath . '/lang', 'pelimcp');
     }
 }

@@ -116,10 +116,10 @@ class McpProtocolHandler
                 'prompts' => ['listChanged' => false],
             ],
             'serverInfo' => [
-                'name' => 'pelican-mcp-server',
-                'version' => '1.0.0',
+                'name' => 'pelimcp',
+                'version' => '1.0.1',
             ],
-            'instructions' => 'Pelican Panel MCP Server. Use tools/list to inspect available scoped tools. Always verify server identifiers before running mutating power, console, or file write operations.',
+            'instructions' => 'PeliMCP — MCP Server for Pelican Panel. Use tools/list to inspect available scoped tools. Always verify server identifiers before running mutating power, console, or file write operations.',
         ];
     }
 

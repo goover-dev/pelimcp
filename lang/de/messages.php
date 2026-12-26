@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 return [
-    'navigation_label' => 'MCP Server',
-    'page_title' => 'Pelican MCP Server',
+    'navigation_label' => 'PeliMCP',
+    'page_title' => 'PeliMCP — MCP Server',
 
     'sections' => [
         'global_settings_title' => 'Globale MCP-Server-Einstellungen',

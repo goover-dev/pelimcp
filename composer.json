@@ -1,6 +1,6 @@
 {
-    "name": "goover-dev/pelican-mcp-server",
-    "description": "Model Context Protocol (MCP) server plugin for Pelican Panel with scoped hashed API tokens, Streamable HTTP transport, audit logging, and full server & panel management tools.",
+    "name": "goover-dev/pelimcp",
+    "description": "PeliMCP — MCP Server plugin for Pelican Panel with scoped SHA-256 API tokens, Streamable HTTP JSON-RPC 2.0 transport, audit logging, and full server & panel management tools.",
     "type": "library",
     "license": "MIT",
     "authors": [

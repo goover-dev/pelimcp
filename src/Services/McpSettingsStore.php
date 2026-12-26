@@ -147,6 +147,6 @@ class McpSettingsStore
 
     protected function storagePath(): string
     {
-        return storage_path('app/mcp-server/settings.json');
+        return storage_path('app/pelimcp/settings.json');
     }
 }

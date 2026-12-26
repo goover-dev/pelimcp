@@ -1,13 +1,13 @@
 <div align="center">
-  <img src=".github/assets/social-banner.png" alt="Pelican MCP Server Banner" width="100%" />
+  <img src=".github/assets/social-banner.png" alt="PeliMCP Banner" width="100%" />
 
-  # Pelican MCP Server
+  # PeliMCP
 
-  **Model Context Protocol (MCP) server plugin for Pelican Panel with scoped hashed API tokens, Streamable HTTP JSON-RPC 2.0 transport, audit logging, and full server & panel management tools.**
+  **MCP Server for Pelican Panel — scoped SHA-256 API tokens, Streamable HTTP JSON-RPC 2.0 transport, 17 tools, audit logging, and zero external Composer dependencies.**
 
-  [![Code Quality](https://github.com/goover-dev/pelican-mcp-server/actions/workflows/code-quality.yml/badge.svg)](https://github.com/goover-dev/pelican-mcp-server/actions/workflows/code-quality.yml)
-  [![Release](https://github.com/goover-dev/pelican-mcp-server/actions/workflows/release.yml/badge.svg)](https://github.com/goover-dev/pelican-mcp-server/actions/workflows/release.yml)
-  [![GitHub Release](https://img.shields.io/github/v/release/goover-dev/pelican-mcp-server?include_prereleases&label=Version&color=brightgreen&logo=github)](https://github.com/goover-dev/pelican-mcp-server/releases/latest)
+  [![Code Quality](https://github.com/goover-dev/pelimcp/actions/workflows/code-quality.yml/badge.svg)](https://github.com/goover-dev/pelimcp/actions/workflows/code-quality.yml)
+  [![Release](https://github.com/goover-dev/pelimcp/actions/workflows/release.yml/badge.svg)](https://github.com/goover-dev/pelimcp/actions/workflows/release.yml)
+  [![GitHub Release](https://img.shields.io/github/v/release/goover-dev/pelimcp?include_prereleases&label=Version&color=brightgreen&logo=github)](https://github.com/goover-dev/pelimcp/releases/latest)
   [![Pelican Panel](https://img.shields.io/badge/Pelican-v1.x-0ea5e9?logo=docker&logoColor=white)](https://pelican.dev)
   [![MCP Spec](https://img.shields.io/badge/MCP-2025--03--26-8b5cf6)](https://modelcontextprotocol.io)
   [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
@@ -19,7 +19,7 @@
 
 ## Overview
 
-**Pelican MCP Server** exposes a secure, standards-compliant **Model Context Protocol (MCP)** endpoint (`POST /api/mcp`) directly from your [Pelican Panel](https://pelican.dev) — with **zero external Composer dependencies** (no dependency conflicts during install or uninstall).
+**PeliMCP** exposes a secure, standards-compliant **Model Context Protocol (MCP)** endpoint (`POST /api/mcp`) directly from your [Pelican Panel](https://pelican.dev) — with **zero external Composer dependencies** (no dependency conflicts during install or uninstall).
 
 Connect AI assistants and developer tools (such as **Antigravity**, **Claude Desktop**, **Cursor**, **VS Code**, or any MCP Streamable HTTP client) to inspect and manage your entire Pelican Panel from a single connection, strictly governed by per-token scopes, read-only guards, IP allowlists, rate limits, and live audit logging.
 
@@ -37,7 +37,7 @@ Connect AI assistants and developer tools (such as **Antigravity**, **Claude Des
   - **Global Kill-Switch** and **Global Read-Only Mode** in the Admin UI.
   - **Path-traversal protection** (`..`, null bytes, control chars) and **512 KiB size limit** on file operations.
   - **Privacy-safe field projection:** Never exposes passwords, 2FA secrets, remember tokens, or Wings `daemon_token` values; user emails are omitted unless explicitly requested.
-- **Full Filament Admin UI (`/admin/mcp-server`):** Manage global settings, toggle tool categories, create/disable/revoke tokens, copy ready-to-use MCP client JSON configs, and inspect recent audit logs.
+- **Full Filament Admin UI (`/admin/pelimcp`):** Manage global settings, toggle tool categories, create/disable/revoke tokens, copy ready-to-use MCP client JSON configs, and inspect recent audit logs.
 - **Bilingual:** English (`en`) and German (`de`) translations included.
 
 ---
@@ -45,34 +45,34 @@ Connect AI assistants and developer tools (such as **Antigravity**, **Claude Des
 ## Installation
 
 ### Option 1: From GitHub Releases (Recommended)
-1. Download `mcp-server.zip` from the [latest GitHub Release](https://github.com/goover-dev/pelican-mcp-server/releases/latest).
-2. In Pelican Panel go to **Admin → Plugins → Import** and upload `mcp-server.zip`, or extract it to `<pelican>/plugins/mcp-server`.
+1. Download `pelimcp.zip` from the [latest GitHub Release](https://github.com/goover-dev/pelimcp/releases/latest).
+2. In Pelican Panel go to **Admin → Plugins → Import** and upload `pelimcp.zip`, or extract it to `<pelican>/plugins/pelimcp`.
 3. Enable the plugin via the UI or CLI:
    ```bash
-   php artisan p:plugin:install mcp-server
+   php artisan p:plugin:install pelimcp
    ```
 
 ### Option 2: Direct CLI Install
 ```bash
 cd /var/www/pelican
-mkdir -p plugins/mcp-server
-curl -fsSL https://github.com/goover-dev/pelican-mcp-server/releases/latest/download/mcp-server.zip -o /tmp/mcp-server.zip
-unzip -o /tmp/mcp-server.zip -d plugins/mcp-server
-php artisan p:plugin:install mcp-server
+mkdir -p plugins/pelimcp
+curl -fsSL https://github.com/goover-dev/pelimcp/releases/latest/download/pelimcp.zip -o /tmp/pelimcp.zip
+unzip -o /tmp/pelimcp.zip -d plugins/pelimcp
+php artisan p:plugin:install pelimcp
 ```
 
 ---
 
 ## Connecting an MCP Client
 
-1. Open **Admin → Administration → MCP Server** (`/admin/mcp-server`) in Pelican Panel.
+1. Open **Admin → Administration → PeliMCP** (`/admin/pelimcp`) in Pelican Panel.
 2. Click **Create MCP Token**, pick a name and the required scopes (e.g. `panel:read`, `servers:read`, `nodes:read`, `eggs:read`), and copy the generated `pmcp_...` token.
 3. Add the server to your MCP client configuration (Antigravity, Claude Desktop, Cursor, VS Code, etc.):
 
 ```json
 {
   "mcpServers": {
-    "pelican": {
+    "pelimcp": {
       "url": "https://panel.example.com/api/mcp",
       "headers": {
         "Authorization": "Bearer pmcp_YOUR_GENERATED_TOKEN"

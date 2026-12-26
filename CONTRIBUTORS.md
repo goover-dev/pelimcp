@@ -1,6 +1,6 @@
 # Contributors
 
-Thank you to everyone who has contributed to **Pelican MCP Server**!
+Thank you to everyone who has contributed to **PeliMCP**!
 
 ## Maintainer
 

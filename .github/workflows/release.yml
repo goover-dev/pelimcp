@@ -17,10 +17,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Package mcp-server.zip
+      - name: Package pelimcp.zip
         run: |
           mkdir -p dist
-          zip -r dist/mcp-server.zip \
+          zip -r dist/pelimcp.zip \
             plugin.json \
             composer.json \
             LICENSE.md \
@@ -30,7 +30,7 @@ jobs:
             routes \
             lang \
             resources
-          sha256sum dist/mcp-server.zip > dist/SHA256SUMS
+          sha256sum dist/pelimcp.zip > dist/SHA256SUMS
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -38,7 +38,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
-            dist/mcp-server.zip \
+            dist/pelimcp.zip \
             dist/SHA256SUMS \
             --title "${GITHUB_REF_NAME}" \
             --generate-notes
