@@ -2,7 +2,7 @@
     "id": "pelimcp",
     "name": "PeliMCP",
     "author": "gOOvER",
-    "version": "1.3.2",
+    "version": "1.4.0",
     "description": "PeliMCP — Admin & Customer MCP Server for Pelican Panel with upload-only Game Modules, hardcoded multi-game Anti-Cheat Guard, OAuth 2.1, Auto-Snapshots/Rollback, 43 scoped tools, webhooks, and audit logs.",
     "category": "plugin",
     "url": "https://github.com/goover-dev/pelimcp",

@@ -21,6 +21,8 @@
 
 **PeliMCP** exposes a secure, standards-compliant **Model Context Protocol (MCP)** endpoint (`POST /api/mcp`) directly from your [Pelican Panel](https://pelican.dev) — with **zero external Composer dependencies** (no dependency conflicts during install or uninstall).
 
+I originally built **PeliMCP** for my own private Pelican Panel setup and daily server testing workflows, and now release it publicly so other admins and hosters can use it safely as well.
+
 Connect AI assistants and developer tools (such as **Antigravity**, **Claude Desktop**, **Cursor**, **VS Code**, or any MCP Streamable HTTP client) to inspect and manage your entire Pelican Panel from a single connection, strictly governed by per-token scopes, read-only guards, IP allowlists, rate limits, and live audit logging.
 
 ---

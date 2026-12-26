@@ -5,10 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-26 — First Public Release
+
+> After building and using **PeliMCP** privately for my own Pelican Panel servers and testing workflows, I am publishing the first official public release.
 
 ### Added
-- Added 10 production-ready uploadable game modules under `modules/` (`minecraft`, `conan-exiles`, `7d2d`, `palworld`, `factorio`, `satisfactory`, `motortown`, `rust`, `valheim`, `ark`) and replaced the `examples/modules/` demo folder.
+- **10 Production Game Modules (`modules/`)**: Ready-to-upload declarative modules for `minecraft`, `conan-exiles`, `7d2d`, `palworld`, `factorio`, `satisfactory`, `motortown` (`v1.0.1` with `HostWebAPIServerPassword` redaction & `Admins` write protection), `rust`, `valheim`, and `ark`.
+- **Full Public Feature Set**: 43 scoped MCP tools, Admin & Customer Self-Service panels (`/admin/pelimcp` under `Developer` & `/server/{id}/pelimcp`), hardcoded multi-game `AntiCheatGuard`, upload-only offline Game Modules, optional OAuth 2.1 + RFC 7591 (PKCE `S256`), automatic file snapshots with 1-click rollback, live Pelican Subuser permission intersection, SSRF-protected Discord webhooks, CORS (`OPTIONS /api/mcp`), and zero external Composer dependencies.
+
+### Fixed
+- Prevented `Status`, `Last Used`, and `Expires` columns from truncating in the Admin & Customer token tables.
+- Switched the `README.md` banner image to an absolute URL so it renders cleanly inside Pelican Panel's built-in Readme modal.
+
+---
+
+*Earlier internal/private testing milestones (`1.0.0` – `1.3.2`):*
 
 ## [1.3.2] - 2026-12-26
 
@@ -74,7 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0] - 2026-12-26
 
 ### Added
-- Initial release of **Pelican MCP Server** (`mcp-server`) for Pelican Panel 1.x with zero external Composer dependencies.
+- Initial private testing build of **PeliMCP** for Pelican Panel 1.x with zero external Composer dependencies.
 - Streamable HTTP JSON-RPC 2.0 MCP endpoint (`POST /api/mcp`, `GET /api/mcp`, `DELETE /api/mcp`) supporting protocol versions `2025-03-26` and `2024-11-05` (single and batch requests).
 - 17 scoped MCP tools across 9 toggleable categories:
   - **Panel**: `panel_overview`, `get_mcp_audit_logs`
