@@ -102,34 +102,89 @@ curl -sS -X POST "https://panel.example.com/api/mcp" \
 
 ---
 
-## Available MCP Tools & Scopes
+## Game Module Management (Upload-Only)
+
+PeliMCP includes an offline, upload-only **Game Module** system that gives AI assistants structured, game-aware config editing and automated log diagnostics — **without any remote repository downloads and without executing third-party PHP code**.
+
+### How It Works
+1. Open **Admin → Developer → PeliMCP** (`/admin/pelimcp`) and scroll to **Installed Game Modules (Upload-Only)**.
+2. Click **Upload Game Module** and upload any declarative `.json` module (or a `.zip` archive containing `module.json`).
+3. PeliMCP automatically matches enabled modules to your servers by Egg name, UUID, tags, Docker image, and startup command.
+4. **Updating a Module:** Simply re-upload a module file with the same `id` and a newer Semantic Version (e.g. `1.0.1`) — PeliMCP updates it cleanly in place while preserving its enabled/disabled state.
+5. **Enable / Disable / Remove:** Toggle individual modules on or off, or remove them at any time directly from the **Installed Game Modules** table.
+
+### Security Guarantees for Game Modules
+- **100% Offline / Upload-Only:** No remote repository access or external downloads.
+- **Declarative JSON Only:** ZIP archives containing executable files (`.php`, `.phtml`, `.phar`, `.sh`, `.exe`, `.dll`, `.so`) or path traversal (`..`) are rejected immediately.
+- **Secret Redaction & Write Protection:** Fields listed in `secret_keys` (such as `rcon.password`, `AdminPassword`, `HostWebAPIServerPassword`, `TelnetPassword`) are automatically masked as `[REDACTED]` on read; `readonly_keys` (such as `Admins`, `server-port`, `online-mode`) cannot be modified.
+- **Additive Anti-Cheat:** Module `anticheat` rules can only tighten PeliMCP's hardcoded `AntiCheatGuard`, never weaken it.
+
+### Included Game Modules (`modules/`)
+
+| Module File | ID | Supported Formats & Configs |
+| :--- | :--- | :--- |
+| [`modules/minecraft.json`](modules/minecraft.json) | `minecraft` | `server.properties` (`properties`), `whitelist.json` (`json`), `/logs/latest.log`, `/crash-reports` |
+| [`modules/conan-exiles.json`](modules/conan-exiles.json) | `conan-exiles` | `ServerSettings.ini` & `Engine.ini` (`ini`), `ConanSandbox.log` |
+| [`modules/7d2d.json`](modules/7d2d.json) | `7d2d` | `serverconfig.xml` (`xml`), `/logs/output_log.txt` |
+| [`modules/palworld.json`](modules/palworld.json) | `palworld` | `PalWorldSettings.ini` (`palworld-ini`), `Pal.log` |
+| [`modules/factorio.json`](modules/factorio.json) | `factorio` | `server-settings.json` & `mod-list.json` (`json`), `factorio-current.log` |
+| [`modules/satisfactory.json`](modules/satisfactory.json) | `satisfactory` | `Game.ini` & `Engine.ini` (`ini`), `FactoryGame.log` |
+| [`modules/motortown.json`](modules/motortown.json) | `motortown` | `DedicatedServerConfig.json` (`json`), `MotorTown.log` & `MotorTown_install.log` |
+| [`modules/rust.json`](modules/rust.json) | `rust` | `server.cfg` (`properties`), `/logs/latest.log` |
+| [`modules/valheim.json`](modules/valheim.json) | `valheim` | `BepInEx.cfg` (`ini`), `LogOutput.log` |
+| [`modules/ark.json`](modules/ark.json) | `ark` | `GameUserSettings.ini` & `Game.ini` (`ini`), `ShooterGame.log` |
+
+Want to build your own module? See the full schema reference in [`docs/GAME_MODULES.md`](docs/GAME_MODULES.md).
+
+---
+
+## Available MCP Tools & Scopes (43 Tools)
 
 | Category | Tool Name | Required Scope | Mutating | Description |
 | :--- | :--- | :--- | :---: | :--- |
-| **Panel** | `panel_overview` | `panel:read` | No | Panel counts, PHP/Laravel versions & installed plugins |
-| **Panel** | `get_mcp_audit_logs` | `panel:read` | No | Recent MCP audit log entries |
-| **Servers** | `list_servers` | `servers:read` | No | List servers with search, node, and egg filters |
+| **Panel** | `panel_overview` | `panel:read` | No | Panel counts, PHP/Laravel versions & installed plugins (Admin) |
+| **Panel** | `get_mcp_audit_logs` | `panel:read` | No | Recent MCP audit log entries (Admin) |
+| **Servers** | `list_servers` | `servers:read` | No | List servers (all panel servers for Admin, bound server for Customer) |
 | **Servers** | `get_server` | `servers:read` | No | Full server details, limits, allocations, node & egg |
 | **Servers** | `get_server_resources` | `servers:read` | No | Live container state & CPU/RAM/disk/network from Wings |
+| **Servers** | `get_install_logs` | `servers:read` | No | Fetch the Wings installation script log for a server |
+| **Game Modules** | `list_server_modules` | `servers:read` | No | List uploaded game modules matched to a server |
+| **Game Modules** | `read_game_config` | `servers:files:read` | No | Parse a module-defined game config (`secret_keys` redacted) |
+| **Game Modules** | `set_game_config_key` | `servers:files:write` | Yes | Safely update one config key (snapshot + `readonly_keys` guard) |
+| **Game Modules** | `diagnose_game_server` | `servers:files:read` | No | Collect recent log tails defined by the matched game module(s) |
 | **Power** | `send_power_action` | `servers:power` | Yes | Send `start`, `stop`, `restart`, or `kill` signal |
-| **Console** | `send_console_command` | `servers:console` | Yes | Execute a console command on a running server |
+| **Console** | `send_console_command` | `servers:console` | Yes | Execute a console command (hardcoded Anti-Cheat Guard enforced) |
 | **Files** | `list_server_files` | `servers:files:read` | No | List files/directories inside `/home/container` |
 | **Files** | `search_server_files` | `servers:files:read` | No | Search files by name inside `/home/container` |
 | **Files** | `read_server_file` | `servers:files:read` | No | Read text/config/log file (max 512 KiB) |
-| **Files** | `write_server_file` | `servers:files:write` | Yes | Write or update a text/config file (max 512 KiB) |
+| **Files** | `tail_server_file` | `servers:files:read` | No | Read the last 1–500 lines of large server log files |
+| **Files** | `write_server_file` | `servers:files:write` | Yes | Write a text/config file (auto-snapshot + protected file guard) |
+| **Files** | `list_file_snapshots` | `servers:files:read` | No | List automatic file snapshots saved before `write_server_file` |
+| **Files** | `rollback_server_file` | `servers:files:write` | Yes | Restore a file to a previous snapshot by `snapshot_id` |
+| **Files** | `create_directory` | `servers:files:write` | Yes | Create a new directory inside `/home/container` |
+| **Files** | `rename_server_file` | `servers:files:write` | Yes | Rename or move a file (protected/binary files blocked) |
+| **Files** | `delete_server_files` | `servers:files:write` | Yes | Delete files inside `/home/container` (protected files blocked) |
 | **Backups** | `list_server_backups` | `servers:backups` | No | List recorded server backups |
 | **Backups** | `create_server_backup` | `servers:backups` | Yes | Trigger a new server backup via Wings |
+| **Backups** | `restore_server_backup` | `servers:backups` | Yes | Restore a server from a recorded backup UUID via Wings |
+| **Backups** | `delete_server_backup` | `servers:backups` | Yes | Delete an unlocked server backup via Wings |
 | **Schedules** | `list_server_schedules` | `servers:schedules` | No | List server cron schedules & tasks |
 | **Schedules** | `create_server_schedule` | `servers:schedules` | Yes | Create a new cron schedule on a server |
+| **Schedules** | `create_schedule_task` | `servers:schedules` | Yes | Add a `command`, `power`, or `backup` task (Anti-Cheat enforced) |
+| **Schedules** | `delete_server_schedule` | `servers:schedules` | Yes | Delete a schedule and its tasks |
 | **Databases** | `list_server_databases` | `servers:databases` | No | List server databases (host/port/name/user — no passwords) |
 | **Startup** | `get_server_startup` | `servers:startup` | No | Inspect startup command, image & viewable variables |
 | **Startup** | `update_server_variable` | `servers:startup` | Yes | Update a user-editable Egg environment variable |
 | **Network** | `list_server_allocations` | `servers:network` | No | List server IP/port allocations & primary flag |
-| **Nodes** | `list_nodes` | `nodes:read` | No | List all Wings nodes & capacity (no daemon tokens) |
-| **Nodes** | `get_node` | `nodes:read` | No | Detailed node capacity & allocation counts |
-| **Eggs** | `list_eggs` | `eggs:read` | No | List installed Pelican Eggs & server counts |
-| **Eggs** | `get_egg` | `eggs:read` | No | Egg details, Docker images, startup commands & variables |
-| **Users** | `list_users` | `users:read` | No | List users (privacy-safe; emails omitted by default) |
+| **Admin Lifecycle** | `update_server_build` | `servers:admin` | Yes | Update server RAM/CPU/disk/slot limits & sync Wings (Admin) |
+| **Admin Lifecycle** | `suspend_server` | `servers:admin` | Yes | Suspend a server & sync Wings (Admin) |
+| **Admin Lifecycle** | `unsuspend_server` | `servers:admin` | Yes | Unsuspend a server & sync Wings (Admin) |
+| **Admin Lifecycle** | `reinstall_server` | `servers:admin` | Yes | Trigger a server reinstall via Wings (Admin) |
+| **Nodes** | `list_nodes` | `nodes:read` | No | List all Wings nodes & capacity (Admin, no daemon tokens) |
+| **Nodes** | `get_node` | `nodes:read` | No | Detailed node capacity & allocation counts (Admin) |
+| **Eggs** | `list_eggs` | `eggs:read` | No | List installed Pelican Eggs & server counts (Admin) |
+| **Eggs** | `get_egg` | `eggs:read` | No | Egg details, Docker images, startup commands & variables (Admin) |
+| **Users** | `list_users` | `users:read` | No | List users (Admin, privacy-safe; emails omitted by default) |
 
 ---
 
