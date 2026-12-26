@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "minecraft",
+  "name": "Minecraft (Java & Proxy)",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for Minecraft (Vanilla, Paper, Purpur, Spigot, Fabric, NeoForge, Forge, Velocity, Waterfall). Provides structured server.properties & whitelist editing, log/crash diagnostics, and additive anti-cheat rules.",
+  "match": {
+    "keywords": ["minecraft", "paper", "purpur", "spigot", "fabric", "neoforge", "forge", "velocity", "waterfall"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "server_properties",
+      "path": "/server.properties",
+      "format": "properties",
+      "description": "Core Minecraft server settings (MOTD, max-players, view-distance, simulation-distance, difficulty, pvp).",
+      "secret_keys": ["rcon.password"],
+      "readonly_keys": ["server-port", "server-ip", "query.port", "rcon.port", "enable-rcon", "online-mode", "enable-command-block", "function-permission-level", "op-permission-level"]
+    },
+    {
+      "id": "whitelist",
+      "path": "/whitelist.json",
+      "format": "json",
+      "description": "Whitelisted players JSON list.",
+      "secret_keys": [],
+      "readonly_keys": []
+    }
+  ],
+  "logs": ["/logs/latest.log"],
+  "crash_reports_dir": "/crash-reports",
+  "anticheat": {
+    "blocked_commands": ["minecraft:op", "minecraft:give", "minecraft:gamemode", "essentials:god", "essentials:fly", "cmi god", "cmi gm"],
+    "protected_paths": ["ops.json", "plugins/*.jar", "mods/*.jar"]
+  },
+  "prompts": [
+    {
+      "name": "minecraft-lag-check",
+      "description": "Analyze Minecraft TPS/lag issues and review view-distance & simulation-distance settings.",
+      "template": "Inspect this Minecraft server using read_game_config (config_id: server_properties) and diagnose_game_server. Check view-distance, simulation-distance, and recent warnings/errors in /logs/latest.log before proposing safe optimizations."
+    },
+    {
+      "name": "minecraft-crash-triage",
+      "description": "Identify the root cause of a Minecraft crash from logs and crash reports.",
+      "template": "Call diagnose_game_server and list_server_files on /crash-reports. Read the latest crash report and identify which plugin, mod, or Java/memory setting caused the crash."
+    }
+  ]
+}

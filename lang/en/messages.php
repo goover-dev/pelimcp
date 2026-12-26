@@ -143,7 +143,7 @@ return [
     ],
 
     'empty' => [
-        'modules' => 'No game modules uploaded yet. Click "Upload Game Module" above to import a .json or .zip module (e.g. examples/modules/minecraft-demo.json).',
+        'modules' => 'No game modules uploaded yet. Click "Upload Game Module" above to import a .json or .zip module from modules/ (e.g. modules/minecraft.json).',
         'server_overrides' => 'No per-server overrides configured yet. Click "Configure Server MCP" above to enable MCP for a customer server.',
         'tokens' => 'No MCP tokens created yet. Click "Create Admin MCP Token" in the top right to generate one.',
         'logs' => 'No MCP audit entries recorded yet.',

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "factorio",
+  "name": "Factorio",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for Factorio dedicated servers. Structured server-settings.json & mod-list.json inspection, factorio-current.log diagnostics, and Lua anti-cheat protection.",
+  "match": {
+    "keywords": ["factorio"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "server_settings",
+      "path": "/data/server-settings.json",
+      "format": "json",
+      "description": "Factorio server-settings.json (name, description, max_players, autosave, visibility, AFK kick).",
+      "secret_keys": ["game_password", "token", "password"],
+      "readonly_keys": ["token", "password", "admins"]
+    },
+    {
+      "id": "mod_list",
+      "path": "/mods/mod-list.json",
+      "format": "json",
+      "description": "Enabled/disabled Factorio mods list.",
+      "secret_keys": [],
+      "readonly_keys": []
+    }
+  ],
+  "logs": ["/factorio-current.log"],
+  "crash_reports_dir": null,
+  "anticheat": {
+    "blocked_commands": ["/c", "/silent-command", "/measured-command", "/editor", "/cheat", "/promote"],
+    "protected_paths": ["server-adminlist.json", "saves/*.zip"]
+  },
+  "prompts": [
+    {
+      "name": "factorio-health-check",
+      "description": "Check Factorio server settings, enabled mods, and current log.",
+      "template": "Call read_game_config (config_id: server_settings), read_game_config (config_id: mod_list), and diagnose_game_server to review Factorio status and mod errors."
+    }
+  ]
+}

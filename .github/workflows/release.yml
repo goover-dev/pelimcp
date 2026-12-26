@@ -30,7 +30,7 @@ jobs:
             routes \
             lang \
             resources \
-            examples \
+            modules \
             docs
           sha256sum dist/pelimcp.zip > dist/SHA256SUMS
 

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "palworld",
+  "name": "Palworld",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for Palworld dedicated servers. Safe single-line OptionSettings parser/editor for PalWorldSettings.ini, log diagnostics, and additive anti-cheat rules.",
+  "match": {
+    "keywords": ["palworld", "palserver"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "palworld_settings",
+      "path": "/Pal/Saved/Config/LinuxServer/PalWorldSettings.ini",
+      "format": "palworld-ini",
+      "description": "Palworld single-line OptionSettings=(...) gameplay & server configuration.",
+      "secret_keys": ["AdminPassword", "ServerPassword"],
+      "readonly_keys": ["PublicPort", "RCONPort", "RCONEnabled", "RESTAPIPort", "RESTAPIEnabled", "AdminPassword"]
+    }
+  ],
+  "logs": ["/Pal/Saved/Logs/Pal.log"],
+  "crash_reports_dir": "/Pal/Saved/Crashes",
+  "anticheat": {
+    "blocked_commands": ["giveitem", "givepal", "giveexp", "teleporttoplayer", "teleporttome", "setadmin"],
+    "protected_paths": ["*.pak", "Pal/Saved/SaveGames/*"]
+  },
+  "prompts": [
+    {
+      "name": "palworld-tuning",
+      "description": "Review PalWorldSettings.ini rates, player cap, and guild limits.",
+      "template": "Call read_game_config (config_id: palworld_settings) and summarize current difficulty, XP/capture rates, max players, and base camp limits."
+    }
+  ]
+}

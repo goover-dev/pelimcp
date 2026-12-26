@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "ark",
+  "name": "ARK: Survival Evolved / Ascended",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for ARK: Survival Evolved & ARK: Survival Ascended (ASA). Structured GameUserSettings.ini & Game.ini editing, ShooterGame.log diagnostics, and strict ARK anti-cheat rules.",
+  "match": {
+    "keywords": ["ark", "shootergame", "arksa", "ascended"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "game_user_settings",
+      "path": "/ShooterGame/Saved/Config/LinuxServer/GameUserSettings.ini",
+      "format": "ini",
+      "description": "ARK GameUserSettings.ini (taming, harvest, XP multipliers, player limits, PvP/PvE).",
+      "secret_keys": ["ServerSettings.ServerAdminPassword", "ServerSettings.ServerPassword"],
+      "readonly_keys": ["ServerSettings.ServerAdminPassword", "ServerSettings.RCONPort", "ServerSettings.RCONEnabled"]
+    },
+    {
+      "id": "game_ini",
+      "path": "/ShooterGame/Saved/Config/LinuxServer/Game.ini",
+      "format": "ini",
+      "description": "ARK Game.ini breeding, engram, and level progression settings.",
+      "secret_keys": [],
+      "readonly_keys": []
+    }
+  ],
+  "logs": ["/ShooterGame/Saved/Logs/ShooterGame.log"],
+  "crash_reports_dir": "/ShooterGame/Saved/Logs",
+  "anticheat": {
+    "blocked_commands": ["cheat", "admincheat", "enablecheats", "giveitem", "gfi", "gmbuff", "gcm", "god", "fly", "ghost", "forcetame", "dotame", "gmsummon", "spawndino", "destroyall"],
+    "protected_paths": ["AllowedCheaterSteamIDs.txt", "ShooterGame/Saved/AllowedCheaterSteamIDs.txt"]
+  },
+  "prompts": [
+    {
+      "name": "ark-rates-review",
+      "description": "Review ARK GameUserSettings.ini rates and ShooterGame.log status.",
+      "template": "Call read_game_config (config_id: game_user_settings) and diagnose_game_server to summarize ARK server multipliers and any startup warnings."
+    }
+  ]
+}

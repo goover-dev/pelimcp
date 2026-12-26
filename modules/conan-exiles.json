@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "conan-exiles",
+  "name": "Conan Exiles",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for Conan Exiles dedicated servers. Structured ServerSettings.ini & Engine.ini inspection, ConanSandbox.log diagnostics, and additive anti-cheat rules.",
+  "match": {
+    "keywords": ["conan", "conan exiles", "conansandbox"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "server_settings",
+      "path": "/ConanSandbox/Saved/Config/WindowsServer/ServerSettings.ini",
+      "format": "ini",
+      "description": "Conan Exiles ServerSettings.ini (rates, combat, purge, clan size, day/night cycle).",
+      "secret_keys": ["ServerSettings.AdminPassword", "ServerSettings.ServerPassword", "RconPlugin.RconPassword"],
+      "readonly_keys": ["ServerSettings.AdminPassword", "RconPlugin.RconPort", "RconPlugin.RconEnabled"]
+    },
+    {
+      "id": "engine_ini",
+      "path": "/ConanSandbox/Saved/Config/WindowsServer/Engine.ini",
+      "format": "ini",
+      "description": "Unreal Engine network & tickrate configuration.",
+      "secret_keys": [],
+      "readonly_keys": []
+    }
+  ],
+  "logs": ["/ConanSandbox/Saved/Logs/ConanSandbox.log"],
+  "crash_reports_dir": "/ConanSandbox/Saved/Logs",
+  "anticheat": {
+    "blocked_commands": ["makemeadmin", "spawnitem", "giveitem", "addxp", "learnfeat", "destroytarget"],
+    "protected_paths": ["game.db", "*.pak", "ConanSandbox/Saved/game.db"]
+  },
+  "prompts": [
+    {
+      "name": "conan-mod-check",
+      "description": "Inspect ConanSandbox.log and modlist.txt for mod loading errors or version mismatches.",
+      "template": "Call diagnose_game_server and read_server_file on /ConanSandbox/Mods/modlist.txt. Identify any failed mod loads, outdated Workshop IDs, or startup errors."
+    }
+  ]
+}

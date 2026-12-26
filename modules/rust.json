@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "rust",
+  "name": "Rust",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for Rust dedicated servers (Vanilla, Oxide/uMod, Carbon). Structured server.cfg inspection, log diagnostics, and strict Rust anti-cheat rules.",
+  "match": {
+    "keywords": ["rust", "rustdedicated", "oxide", "carbon"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "server_cfg",
+      "path": "/server/rust/cfg/server.cfg",
+      "format": "properties",
+      "description": "Rust server.cfg startup convars.",
+      "secret_keys": ["rcon.password"],
+      "readonly_keys": ["server.port", "rcon.port", "rcon.password", "rcon.web"]
+    }
+  ],
+  "logs": ["/logs/latest.log"],
+  "crash_reports_dir": null,
+  "anticheat": {
+    "blocked_commands": ["ownerid", "moderatorid", "inventory.give", "inventory.giveall", "entity.spawn", "god", "noclip", "debugcamera", "heli.call", "supply.drop"],
+    "protected_paths": ["users.cfg", "server/*/cfg/users.cfg", "oxide/plugins/*.cs", "carbon/plugins/*.cs"]
+  },
+  "prompts": [
+    {
+      "name": "rust-plugin-audit",
+      "description": "Inspect Rust Oxide/Carbon plugins and recent server logs for compilation or runtime errors.",
+      "template": "Call diagnose_game_server and list_server_files on /oxide/plugins or /carbon/plugins to identify broken plugins or performance issues."
+    }
+  ]
+}

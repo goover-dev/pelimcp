@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "valheim",
+  "name": "Valheim",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for Valheim dedicated servers (Vanilla, BepInEx, Valheim Plus). Log diagnostics, BepInEx config inspection, and additive anti-cheat rules.",
+  "match": {
+    "keywords": ["valheim", "bepinex"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "bepinex_cfg",
+      "path": "/BepInEx/config/BepInEx.cfg",
+      "format": "ini",
+      "description": "BepInEx loader & logging configuration.",
+      "secret_keys": [],
+      "readonly_keys": []
+    }
+  ],
+  "logs": ["/BepInEx/LogOutput.log"],
+  "crash_reports_dir": null,
+  "anticheat": {
+    "blocked_commands": ["devcommands", "imacheater", "debugmode", "nocost", "freefly", "god", "spawn"],
+    "protected_paths": ["adminlist.txt", ".config/unity3d/IronGate/Valheim/adminlist.txt", "BepInEx/plugins/*.dll"]
+  },
+  "prompts": [
+    {
+      "name": "valheim-mod-diagnose",
+      "description": "Inspect BepInEx LogOutput.log for Valheim plugin load errors.",
+      "template": "Call diagnose_game_server and list_server_files on /BepInEx/plugins to check for incompatible or failing Valheim mods."
+    }
+  ]
+}

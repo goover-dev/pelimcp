@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "motortown",
+  "name": "Motor Town: Behind The Wheel",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for Motor Town dedicated servers (Proton/Wine). Structured DedicatedServerConfig.json inspection and Unreal log diagnostics.",
+  "match": {
+    "keywords": ["motortown", "motor town"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "server_config",
+      "path": "/DedicatedServerConfig.json",
+      "format": "json",
+      "description": "Motor Town DedicatedServerConfig.json (ServerName, MaxPlayers, AllowModdedVehicles, rules).",
+      "secret_keys": ["Password", "HostPassword"],
+      "readonly_keys": ["Port", "QueryPort", "HostPassword"]
+    }
+  ],
+  "logs": ["/MotorTown/Saved/Logs/MotorTown.log"],
+  "crash_reports_dir": "/MotorTown/Saved/Crashes",
+  "anticheat": {
+    "blocked_commands": ["cheat", "give", "spawn", "teleport"],
+    "protected_paths": ["MotorTown/Saved/SaveGames/*"]
+  },
+  "prompts": [
+    {
+      "name": "motortown-status",
+      "description": "Inspect Motor Town DedicatedServerConfig.json and server logs.",
+      "template": "Call read_game_config (config_id: server_config) and diagnose_game_server to review server settings and recent MotorTown log entries."
+    }
+  ]
+}

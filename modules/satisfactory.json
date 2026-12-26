@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "satisfactory",
+  "name": "Satisfactory",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for Satisfactory dedicated servers. Structured Game.ini & Engine.ini inspection and FactoryGame.log diagnostics.",
+  "match": {
+    "keywords": ["satisfactory", "factorygame"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "game_ini",
+      "path": "/FactoryGame/Saved/Config/LinuxServer/Game.ini",
+      "format": "ini",
+      "description": "Satisfactory Game.ini (MaxPlayers and session rules).",
+      "secret_keys": [],
+      "readonly_keys": []
+    },
+    {
+      "id": "engine_ini",
+      "path": "/FactoryGame/Saved/Config/LinuxServer/Engine.ini",
+      "format": "ini",
+      "description": "Satisfactory Unreal Engine network & tickrate config.",
+      "secret_keys": [],
+      "readonly_keys": []
+    }
+  ],
+  "logs": ["/FactoryGame/Saved/Logs/FactoryGame.log"],
+  "crash_reports_dir": "/FactoryGame/Saved/Crashes",
+  "anticheat": {
+    "blocked_commands": ["cheat", "fly", "god", "ghost"],
+    "protected_paths": ["*.sav"]
+  },
+  "prompts": [
+    {
+      "name": "satisfactory-diagnose",
+      "description": "Check FactoryGame.log and Engine/Game INI settings for connection or crash issues.",
+      "template": "Call diagnose_game_server and read_game_config (config_id: game_ini) to inspect player limits, port bindings, and recent FactoryGame errors."
+    }
+  ]
+}

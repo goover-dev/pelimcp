@@ -8,11 +8,20 @@ PeliMCP supports modular, updateable **Game Modules** that teach AI assistants h
 - **Additive Anti-Cheat Only:** A module's `anticheat` section can only **add** extra blocked commands and protected file paths on top of PeliMCP's hardcoded `AntiCheatGuard`. It can never weaken core protection.
 - **In-Place Updates:** Re-uploading a module with the same `id` and a new `version` updates it cleanly while preserving its enabled/disabled state.
 
-## Demo Module
-A ready-to-upload Minecraft demo module is included at:
-- [`examples/modules/minecraft-demo.json`](../examples/modules/minecraft-demo.json)
+## Included Game Modules (`modules/`)
+Ready-to-upload game modules are included directly in [`modules/`](../modules):
+- `modules/minecraft.json` — Minecraft (Vanilla, Paper, Purpur, Spigot, Fabric, NeoForge, Forge, Velocity, Waterfall)
+- `modules/conan-exiles.json` — Conan Exiles
+- `modules/7d2d.json` — 7 Days to Die
+- `modules/palworld.json` — Palworld
+- `modules/factorio.json` — Factorio
+- `modules/satisfactory.json` — Satisfactory
+- `modules/motortown.json` — Motor Town: Behind The Wheel
+- `modules/rust.json` — Rust (Vanilla, Oxide/uMod, Carbon)
+- `modules/valheim.json` — Valheim (Vanilla, BepInEx, Valheim Plus)
+- `modules/ark.json` — ARK: Survival Evolved / Ascended (ASA)
 
-Upload it directly in **Admin → Administration → PeliMCP → Upload Game Module**.
+Upload any of them in **Admin → Developer → PeliMCP → Upload Game Module**.
 
 ## Supported Config Formats
 - `properties` — Java/Minecraft `.properties` files (preserves comments)

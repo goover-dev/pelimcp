@@ -143,7 +143,7 @@ return [
     ],
 
     'empty' => [
-        'modules' => 'Noch keine Spiel-Module hochgeladen. Klicke oben auf „Spiel-Modul hochladen“, um ein .json- oder .zip-Modul (z. B. examples/modules/minecraft-demo.json) zu importieren.',
+        'modules' => 'Noch keine Spiel-Module hochgeladen. Klicke oben auf „Spiel-Modul hochladen“, um ein .json- oder .zip-Modul aus modules/ (z. B. modules/minecraft.json) zu importieren.',
         'server_overrides' => 'Noch keine Pro-Server-Freigaben angelegt. Klicke oben auf „Server-MCP konfigurieren“, um MCP für einen Kunden-Server freizuschalten.',
         'tokens' => 'Noch keine MCP-Tokens erstellt. Klicke oben rechts auf „Admin-MCP-Token erstellen“.',
         'logs' => 'Noch keine MCP-Audit-Einträge vorhanden.',

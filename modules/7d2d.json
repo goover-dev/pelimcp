@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "7d2d",
+  "name": "7 Days to Die",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for 7 Days to Die dedicated servers. Safe XML property editing for serverconfig.xml, log diagnostics, and additive anti-cheat rules.",
+  "match": {
+    "keywords": ["7d2d", "7 days to die", "7daystodie"],
+    "egg_uuids": []
+  },
+  "configs": [
+    {
+      "id": "serverconfig",
+      "path": "/serverconfig.xml",
+      "format": "xml",
+      "description": "Main 7 Days to Die XML server configuration (world, difficulty, blood moon, loot, XP, max players).",
+      "secret_keys": ["ServerPassword", "TelnetPassword", "WebDashboardPassword"],
+      "readonly_keys": ["ServerPort", "TelnetPort", "TelnetEnabled", "WebDashboardPort", "AdminFileName"]
+    }
+  ],
+  "logs": ["/logs/output_log.txt"],
+  "crash_reports_dir": "/logs",
+  "anticheat": {
+    "blocked_commands": ["giveself", "giveselfxp", "giveplus", "spawnentity", "debugmenu", "creativemenu", "admin add", "mod add"],
+    "protected_paths": ["serveradmin.xml", "Saves/*/serveradmin.xml"]
+  },
+  "prompts": [
+    {
+      "name": "7d2d-config-audit",
+      "description": "Audit serverconfig.xml and recent logs for port, world size, or mod issues.",
+      "template": "Call read_game_config (config_id: serverconfig) and diagnose_game_server. Verify WorldGenSize, ServerMaxPlayerCount, and check for XML or mod errors in the logs."
+    }
+  ]
+}
