@@ -1,5 +1,5 @@
 <div align="center">
-  <img src=".github/assets/social-banner.png" alt="PeliMCP Banner" width="100%" />
+  <img src="https://raw.githubusercontent.com/goover-dev/pelimcp/main/.github/assets/social-banner.png" alt="PeliMCP Banner" width="100%" />
 
   # PeliMCP
 
