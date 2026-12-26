@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-26
+
+### Added
+- Initial release of **Pelican MCP Server** (`mcp-server`) for Pelican Panel 1.x with zero external Composer dependencies.
+- Streamable HTTP JSON-RPC 2.0 MCP endpoint (`POST /api/mcp`, `GET /api/mcp`, `DELETE /api/mcp`) supporting protocol versions `2025-03-26` and `2024-11-05` (single and batch requests).
+- 17 scoped MCP tools across 9 toggleable categories:
+  - **Panel**: `panel_overview`, `get_mcp_audit_logs`
+  - **Servers**: `list_servers`, `get_server`, `get_server_resources`
+  - **Power**: `send_power_action` (`start`, `stop`, `restart`, `kill`)
+  - **Console**: `send_console_command`
+  - **Files**: `list_server_files`, `read_server_file`, `write_server_file` (with path-traversal protection and 512 KiB limit)
+  - **Backups**: `list_server_backups`, `create_server_backup`
+  - **Nodes**: `list_nodes`, `get_node`
+  - **Eggs**: `list_eggs`, `get_egg`
+  - **Users**: `list_users` (privacy-safe projection; emails excluded unless explicitly requested)
+- MCP Resources (`pelican://overview`, `pelican://servers`, `pelican://nodes`, `pelican://eggs`) and Ops Prompts (`diagnose-server`, `panel-health-check`).
+- Scoped MCP API token management stored as SHA-256 hashes (`pmcp_...`) with expiration, per-token read-only flag, per-token rate limiting, optional IP/CIDR allowlist, and one-time plaintext reveal.
+- Full Filament Admin UI (`/admin/mcp-server`) + Pelican Plugin Settings modal with global enable switch, global read-only mode, tool category toggles, live MCP client JSON config snippet generator, token table, and audit log viewer.
+- English (`lang/en`) and German (`lang/de`) translations.
