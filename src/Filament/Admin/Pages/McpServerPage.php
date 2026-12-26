@@ -61,7 +61,7 @@ class McpServerPage extends Page implements HasForms
 
     public static function getNavigationGroup(): ?string
     {
-        return 'Administration';
+        return 'Developer';
     }
 
     public static function canAccess(): bool

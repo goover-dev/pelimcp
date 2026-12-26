@@ -73,7 +73,7 @@ php artisan p:plugin:install pelimcp
 
 ## Connecting an MCP Client
 
-1. Open **Admin → Administration → PeliMCP** (`/admin/pelimcp`) in Pelican Panel.
+1. Open **Admin → Developer → PeliMCP** (`/admin/pelimcp`) in Pelican Panel.
 2. Click **Create MCP Token**, pick a name and the required scopes (e.g. `panel:read`, `servers:read`, `nodes:read`, `eggs:read`), and copy the generated `pmcp_...` token.
 3. Add the server to your MCP client configuration (Antigravity, Claude Desktop, Cursor, VS Code, etc.):
 
