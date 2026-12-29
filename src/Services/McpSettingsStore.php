@@ -42,6 +42,7 @@ class McpSettingsStore
         'servers:admin',
         'nodes:read',
         'eggs:read',
+        'eggs:write',
         'users:read',
     ];
 
@@ -291,9 +292,10 @@ class McpSettingsStore
             'servers:databases' => 'servers:databases — List server databases (no passwords)',
             'servers:startup' => 'servers:startup — Inspect startup & update editable variables',
             'servers:network' => 'servers:network — List server IP/port allocations',
-            'servers:admin' => 'servers:admin — Suspend, unsuspend, reinstall & resize server limits (Admin)',
+            'servers:admin' => 'servers:admin — Create, suspend, unsuspend, reinstall & resize servers (Admin)',
             'nodes:read' => 'nodes:read — List nodes, capacity & allocations (Admin)',
             'eggs:read' => 'eggs:read — List eggs, variables & startup commands (Admin)',
+            'eggs:write' => 'eggs:write — Import or update eggs from URL or YAML/JSON (Admin)',
             'users:read' => 'users:read — List panel users (Admin, no secrets)',
         ];
     }

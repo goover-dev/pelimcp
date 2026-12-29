@@ -4,17 +4,25 @@ declare(strict_types=1);
 
 namespace goover\McpServer\Services\Concerns;
 
+use App\Enums\EggFormat;
+use App\Models\Allocation;
 use App\Models\Backup;
+use App\Models\Egg;
+use App\Models\Node;
 use App\Models\Schedule;
 use App\Models\Task;
+use App\Models\User;
 use App\Repositories\Daemon\DaemonBackupRepository;
 use App\Repositories\Daemon\DaemonFileRepository;
 use App\Repositories\Daemon\DaemonServerRepository;
+use App\Services\Eggs\Sharing\EggImporterService;
+use App\Services\Servers\ServerCreationService;
 use goover\McpServer\Models\McpFileSnapshot;
 use goover\McpServer\Models\McpToken;
 use goover\McpServer\Services\AntiCheatGuard;
 use goover\McpServer\Services\GameConfigParser;
 use goover\McpServer\Services\GameModuleManager;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use RuntimeException;
@@ -574,6 +582,253 @@ trait ExtendedMcpTools
         return [
             'data' => ['server' => $server->uuid_short, 'reinstalling' => true],
             'summary' => "Triggered reinstall on {$server->uuid_short}",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolListNodeAllocations(array $args): array
+    {
+        $nodeRef = trim((string) ($args['node'] ?? ''));
+        if ($nodeRef === '') {
+            throw new InvalidArgumentException('Node ID or UUID is required.');
+        }
+
+        $node = ctype_digit($nodeRef)
+            ? Node::query()->find((int) $nodeRef)
+            : Node::query()->where('uuid', $nodeRef)->first();
+
+        if (! $node instanceof Node) {
+            throw new InvalidArgumentException("Node '{$nodeRef}' not found.");
+        }
+
+        $unassignedOnly = (bool) ($args['unassigned_only'] ?? true);
+        $ipFilter = trim((string) ($args['ip'] ?? ''));
+        $limit = max(1, min(200, (int) ($args['limit'] ?? 50)));
+
+        $query = Allocation::query()->where('node_id', $node->id)->orderBy('ip')->orderBy('port');
+        if ($unassignedOnly) {
+            $query->whereNull('server_id');
+        }
+        if ($ipFilter !== '') {
+            $query->where('ip', $ipFilter);
+        }
+
+        $allocs = $query->limit($limit)->get()->map(static fn (Allocation $a): array => [
+            'id' => $a->id,
+            'ip' => $a->ip,
+            'ip_alias' => $a->ip_alias,
+            'port' => $a->port,
+            'notes' => $a->notes,
+            'assigned' => $a->server_id !== null,
+            'server_id' => $a->server_id,
+        ])->all();
+
+        return [
+            'data' => [
+                'node_id' => $node->id,
+                'node_name' => $node->name,
+                'unassigned_only' => $unassignedOnly,
+                'count' => count($allocs),
+                'allocations' => $allocs,
+            ],
+            'summary' => 'Listed ' . count($allocs) . " allocation(s) on node #{$node->id} ({$node->name})",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolImportEgg(array $args): array
+    {
+        $url = trim((string) ($args['url'] ?? ''));
+        $content = (string) ($args['content'] ?? '');
+        $formatStr = strtolower(trim((string) ($args['format'] ?? 'yaml')));
+
+        if ($url === '' && trim($content) === '') {
+            throw new InvalidArgumentException('Provide either a public HTTPS url or raw YAML/JSON content.');
+        }
+
+        $existing = null;
+        if (isset($args['egg_id']) && is_numeric($args['egg_id'])) {
+            $existing = Egg::query()->find((int) $args['egg_id']);
+            if (! $existing instanceof Egg) {
+                throw new InvalidArgumentException('Target egg_id not found.');
+            }
+        } elseif (! empty($args['egg_uuid'])) {
+            $existing = Egg::query()->where('uuid', trim((string) $args['egg_uuid']))->first();
+            if (! $existing instanceof Egg) {
+                throw new InvalidArgumentException('Target egg_uuid not found.');
+            }
+        }
+
+        /** @var EggImporterService $importer */
+        $importer = app(EggImporterService::class);
+
+        try {
+            if ($url !== '') {
+                $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+                if (! in_array($scheme, ['https', 'http'], true)) {
+                    throw new InvalidArgumentException('Egg URL must use http:// or https://.');
+                }
+                $egg = $importer->fromUrl($url, $existing);
+            } else {
+                $format = $formatStr === 'json' ? EggFormat::JSON : EggFormat::YAML;
+                $egg = $importer->fromContent($content, $format, $existing);
+            }
+        } catch (Throwable $e) {
+            throw new RuntimeException('Failed to import egg: ' . $e->getMessage(), 0, $e);
+        }
+
+        $egg->loadCount('variables');
+        $action = $existing !== null ? 'Updated' : 'Imported';
+
+        return [
+            'data' => [
+                'id' => $egg->id,
+                'uuid' => $egg->uuid,
+                'name' => $egg->name,
+                'author' => $egg->author,
+                'docker_images' => $egg->docker_images,
+                'variables_count' => $egg->variables_count,
+                'updated' => $existing !== null,
+            ],
+            'summary' => "{$action} egg #{$egg->id} ({$egg->name}, UUID {$egg->uuid})",
+        ];
+    }
+
+    /** @param array<string, mixed> $args @return array{data: mixed, summary: string} */
+    protected function toolCreateServer(array $args, McpToken $token): array
+    {
+        $name = trim((string) ($args['name'] ?? ''));
+        if ($name === '') {
+            throw new InvalidArgumentException('Server name is required.');
+        }
+
+        // Resolve Egg by ID or UUID
+        $egg = null;
+        if (isset($args['egg_id']) && is_numeric($args['egg_id'])) {
+            $egg = Egg::query()->with('variables')->find((int) $args['egg_id']);
+        } elseif (! empty($args['egg_uuid'])) {
+            $egg = Egg::query()->with('variables')->where('uuid', trim((string) $args['egg_uuid']))->first();
+        }
+        if (! $egg instanceof Egg) {
+            throw new InvalidArgumentException('Valid egg_id or egg_uuid is required.');
+        }
+
+        // Resolve owner user ID
+        $ownerId = isset($args['owner_id']) && is_numeric($args['owner_id'])
+            ? (int) $args['owner_id']
+            : ($token->user_id ?: (int) User::query()->orderBy('id')->value('id'));
+
+        if ($ownerId <= 0 || ! User::query()->where('id', $ownerId)->exists()) {
+            throw new InvalidArgumentException("Owner user #{$ownerId} not found.");
+        }
+
+        // Resolve primary allocation and node
+        $allocation = null;
+        if (isset($args['allocation_id']) && is_numeric($args['allocation_id'])) {
+            $allocation = Allocation::query()->where('id', (int) $args['allocation_id'])->whereNull('server_id')->first();
+            if (! $allocation instanceof Allocation) {
+                throw new InvalidArgumentException('Requested allocation_id does not exist or is already assigned.');
+            }
+            $nodeId = $allocation->node_id;
+        } else {
+            $nodeId = isset($args['node_id']) && is_numeric($args['node_id']) ? (int) $args['node_id'] : 0;
+            if ($nodeId <= 0) {
+                throw new InvalidArgumentException('Provide either allocation_id or node_id.');
+            }
+            if (! Node::query()->where('id', $nodeId)->exists()) {
+                throw new InvalidArgumentException("Node #{$nodeId} not found.");
+            }
+
+            $allocQuery = Allocation::query()->where('node_id', $nodeId)->whereNull('server_id');
+            if (! empty($args['ip'])) {
+                $allocQuery->where('ip', trim((string) $args['ip']));
+            }
+            if (isset($args['port']) && is_numeric($args['port'])) {
+                $preferred = (clone $allocQuery)->where('port', (int) $args['port'])->first();
+                $allocation = $preferred ?? $allocQuery->orderBy('port')->first();
+            } else {
+                $allocation = $allocQuery->orderBy('port')->first();
+            }
+
+            if (! $allocation instanceof Allocation) {
+                throw new RuntimeException("No free allocations available on node #{$nodeId}.");
+            }
+        }
+
+        // Merge Egg variable defaults with caller overrides
+        $environment = [];
+        foreach ($egg->variables as $var) {
+            $environment[$var->env_variable] = (string) ($var->default_value ?? '');
+        }
+        if (is_array($args['environment'] ?? null)) {
+            foreach ($args['environment'] as $k => $v) {
+                $environment[(string) $k] = is_bool($v) ? ($v ? 'true' : 'false') : (string) $v;
+            }
+        }
+
+        $dockerImage = trim((string) ($args['docker_image'] ?? ''));
+        if ($dockerImage === '') {
+            $dockerImage = (string) (Arr::first($egg->docker_images ?? []) ?? '');
+        }
+
+        $startup = trim((string) ($args['startup'] ?? ''));
+        if ($startup === '') {
+            $startup = (string) (Arr::first($egg->startup_commands ?? []) ?? $egg->startup ?? '');
+        }
+
+        $additional = [];
+        if (is_array($args['additional_allocations'] ?? null)) {
+            foreach ($args['additional_allocations'] as $aid) {
+                if (is_numeric($aid) && (int) $aid !== $allocation->id) {
+                    $additional[] = (int) $aid;
+                }
+            }
+        }
+
+        $payload = [
+            'name' => $name,
+            'description' => trim((string) ($args['description'] ?? '')),
+            'owner_id' => $ownerId,
+            'node_id' => $nodeId,
+            'allocation_id' => $allocation->id,
+            'allocation_additional' => $additional,
+            'egg_id' => $egg->id,
+            'image' => $dockerImage,
+            'startup' => $startup,
+            'environment' => $environment,
+            'memory' => max(0, (int) ($args['memory'] ?? 0)),
+            'swap' => max(-1, (int) ($args['swap'] ?? 0)),
+            'disk' => max(0, (int) ($args['disk'] ?? 0)),
+            'io' => max(10, min(1000, (int) ($args['io'] ?? 500))),
+            'cpu' => max(0, (int) ($args['cpu'] ?? 0)),
+            'database_limit' => max(0, (int) ($args['database_limit'] ?? 0)),
+            'allocation_limit' => max(0, (int) ($args['allocation_limit'] ?? 0)),
+            'backup_limit' => max(0, (int) ($args['backup_limit'] ?? 0)),
+            'start_on_completion' => (bool) ($args['start_on_completion'] ?? true),
+            'skip_scripts' => (bool) ($args['skip_scripts'] ?? false),
+            'oom_killer' => false,
+        ];
+
+        try {
+            $server = app(ServerCreationService::class)->handle($payload);
+        } catch (Throwable $e) {
+            throw new RuntimeException('Failed to create server: ' . $e->getMessage(), 0, $e);
+        }
+
+        return [
+            'data' => [
+                'id' => $server->id,
+                'uuid_short' => $server->uuid_short,
+                'uuid' => $server->uuid,
+                'name' => $server->name,
+                'node_id' => $server->node_id,
+                'egg_id' => $server->egg_id,
+                'egg_name' => $egg->name,
+                'primary_allocation' => "{$allocation->ip}:{$allocation->port}",
+                'docker_image' => $server->image,
+                'status' => $server->status,
+            ],
+            'summary' => "Created server #{$server->id} ({$server->name}, {$server->uuid_short}) on {$allocation->ip}:{$allocation->port}",
         ];
     }
 

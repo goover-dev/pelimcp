@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "starrupture",
+  "name": "StarRupture",
+  "version": "1.0.0",
+  "author": "gOOvER",
+  "description": "Game module for StarRupture dedicated servers (Update 3 / Hotfix 0.4.1+). Structured DSSettings.txt inspection and StarRupture.log diagnostics.",
+  "match": {
+    "keywords": ["starrupture", "star rupture", "starruptureservereos"],
+    "egg_uuids": ["580b528c-322a-4758-b7a4-784b1014ad3f", "3914c487-f23d-4a6f-918a-c17fcd4e5c75", "b6d7c9fa-5726-4048-9edf-107d171ffc6e"]
+  },
+  "configs": [
+    {
+      "id": "ds_settings",
+      "path": "/DSSettings.txt",
+      "format": "json",
+      "description": "StarRupture Dedicated Server session & autosave configuration (DSSettings.txt).",
+      "secret_keys": [],
+      "readonly_keys": []
+    }
+  ],
+  "logs": [
+    "/StarRupture/Saved/Logs/StarRupture.log",
+    "/StarRupture_install.log"
+  ],
+  "crash_reports_dir": "/StarRupture/Saved/Crashes",
+  "anticheat": {
+    "blocked_commands": [],
+    "protected_paths": ["Password.json", "PlayerPassword.json", "*.sav"]
+  },
+  "prompts": [
+    {
+      "name": "starrupture-diagnose",
+      "description": "Check StarRupture.log and DSSettings.txt for session startup, EOS connection, or savegame issues.",
+      "template": "Call diagnose_game_server and read_game_config (config_id: ds_settings) to verify OnUpdateSessionComplete, StartNewGame/LoadSavedGame consistency, and any Proton/EOS errors."
+    }
+  ]
+}

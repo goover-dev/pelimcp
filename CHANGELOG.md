@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **3 New Admin MCP Tools (46 tools total)**:
+  - `create_server` (`servers:admin`, admin-only): Create a new Pelican server from an installed Egg (by `egg_id` or `egg_uuid`) via `ServerCreationService`, automatically merging Egg variable defaults with overrides and auto-picking a free allocation on `node_id` when `allocation_id` is omitted.
+  - `import_egg` (`eggs:write`, admin-only): Import a new Pelican/Pterodactyl Egg or update an existing Egg in place from a public HTTPS URL or raw YAML/JSON content using Pelican's SSRF-protected `EggImporterService`.
+  - `list_node_allocations` (`nodes:read`, admin-only): List unassigned or all IP:port allocations on a Wings node with optional IP filter.
+- **New `eggs:write` Scope**: Added dedicated least-privilege admin scope for Egg import/update operations.
+- **StarRupture Game Module (`modules/starrupture.json`)**: Added upload-only game module for StarRupture (`DSSettings.txt` JSON parsing, `StarRupture.log` diagnostics, and protection for `Password.json`, `PlayerPassword.json`, and `*.sav`).
+
 ## [1.4.1] - 2026-12-26
 
 ### Changed

@@ -3,7 +3,7 @@
 
   # PeliMCP
 
-  **Admin & Customer MCP Server for Pelican Panel — upload-only Game Modules, hardcoded multi-game Anti-Cheat Guard, OAuth 2.1, Auto-Snapshots/Rollback, 43 scoped tools, webhooks, audit logs, and zero external Composer dependencies.**
+  **Admin & Customer MCP Server for Pelican Panel — upload-only Game Modules, hardcoded multi-game Anti-Cheat Guard, OAuth 2.1, Auto-Snapshots/Rollback, 46 scoped tools, webhooks, audit logs, and zero external Composer dependencies.**
 
   [![Code Quality](https://github.com/goover-dev/pelimcp/actions/workflows/code-quality.yml/badge.svg)](https://github.com/goover-dev/pelimcp/actions/workflows/code-quality.yml)
   [![Release](https://github.com/goover-dev/pelimcp/actions/workflows/release.yml/badge.svg)](https://github.com/goover-dev/pelimcp/actions/workflows/release.yml)
@@ -31,8 +31,8 @@ Connect AI assistants and developer tools (such as **Antigravity**, **Claude Des
 
 - **Zero External Dependencies:** Pure PHP 8.3+ / Laravel implementation (`composer_packages: null`) — installs and uninstalls cleanly in under a second.
 - **Streamable HTTP JSON-RPC 2.0 Transport:** Supports MCP protocol versions `2025-03-26` and `2024-11-05` (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, single & batch requests).
-- **43 Scoped MCP Tools** across 13 toggleable categories (Panel, Servers, Admin Lifecycle, Power, Console, Files + Tail + Snapshots/Rollback, Upload-Only Game Modules, Backups, Schedules + Tasks, Databases, Startup/Variables, Network, Nodes, Eggs, Users).
-- **Upload-Only Game Modules (100% Offline, Updateable):** Upload declarative `.json` or `.zip` game packs directly in `/admin/pelimcp` (no remote repo access, no executable code) to unlock structured config parsing (`properties`, `ini`, `json`, `xml`, `palworld-ini`), automated log diagnostics, and additive game-specific anti-cheat rules. Includes 10 ready-to-upload modules in [`modules/`](modules) (`minecraft`, `conan-exiles`, `7d2d`, `palworld`, `factorio`, `satisfactory`, `motortown`, `rust`, `valheim`, `ark`) and authoring guide in [`docs/GAME_MODULES.md`](docs/GAME_MODULES.md).
+- **46 Scoped MCP Tools** across 13 toggleable categories (Panel, Servers, Admin Lifecycle including `create_server`, Power, Console, Files + Tail + Snapshots/Rollback, Upload-Only Game Modules, Backups, Schedules + Tasks, Databases, Startup/Variables, Network, Nodes + Allocations, Eggs + `import_egg`, Users).
+- **Upload-Only Game Modules (100% Offline, Updateable):** Upload declarative `.json` or `.zip` game packs directly in `/admin/pelimcp` (no remote repo access, no executable code) to unlock structured config parsing (`properties`, `ini`, `json`, `xml`, `palworld-ini`), automated log diagnostics, and additive game-specific anti-cheat rules. Includes 11 ready-to-upload modules in [`modules/`](modules) (`minecraft`, `conan-exiles`, `7d2d`, `palworld`, `factorio`, `satisfactory`, `starrupture`, `motortown`, `rust`, `valheim`, `ark`) and authoring guide in [`docs/GAME_MODULES.md`](docs/GAME_MODULES.md).
 - **Hardcoded Multi-Game Anti-Cheat Guard (Always Active, Non-Disableable):** Permanently blocks OP/admin/cheat/spawn/godmode/teleport/Lua commands, command chaining, and admin/binary file tampering (`ops.json`, `serveradmin.xml`, `adminlist.txt`, `*.jar`, `*.sh`, `.env`, etc.) across Minecraft, Rust, ARK, Conan Exiles, 7D2D, Palworld, Valheim, Factorio, Source Engine, and more.
 - **OAuth 2.1 + RFC 7591 (PKCE `S256`) + Bearer Tokens:** Connect both developer IDEs (Antigravity, Cursor, VS Code, Claude Code) and OAuth web clients (ChatGPT Web, Claude.ai Web, Gemini CLI).
 - **Auto-Snapshots & 1-Click Rollback:** Every `write_server_file` saves a snapshot restorable via MCP tool or 1-click button in the Admin & Customer UIs.
@@ -129,6 +129,7 @@ PeliMCP includes an offline, upload-only **Game Module** system that gives AI as
 | [`modules/palworld.json`](modules/palworld.json) | `palworld` | `PalWorldSettings.ini` (`palworld-ini`), `Pal.log` |
 | [`modules/factorio.json`](modules/factorio.json) | `factorio` | `server-settings.json` & `mod-list.json` (`json`), `factorio-current.log` |
 | [`modules/satisfactory.json`](modules/satisfactory.json) | `satisfactory` | `Game.ini` & `Engine.ini` (`ini`), `FactoryGame.log` |
+| [`modules/starrupture.json`](modules/starrupture.json) | `starrupture` | `DSSettings.txt` (`json`), `StarRupture.log` & `StarRupture_install.log` |
 | [`modules/motortown.json`](modules/motortown.json) | `motortown` | `DedicatedServerConfig.json` (`json`), `MotorTown.log` & `MotorTown_install.log` |
 | [`modules/rust.json`](modules/rust.json) | `rust` | `server.cfg` (`properties`), `/logs/latest.log` |
 | [`modules/valheim.json`](modules/valheim.json) | `valheim` | `BepInEx.cfg` (`ini`), `LogOutput.log` |
@@ -138,7 +139,7 @@ Want to build your own module? See the full schema reference in [`docs/GAME_MODU
 
 ---
 
-## Available MCP Tools & Scopes (43 Tools)
+## Available MCP Tools & Scopes (46 Tools)
 
 | Category | Tool Name | Required Scope | Mutating | Description |
 | :--- | :--- | :--- | :---: | :--- |
@@ -176,14 +177,17 @@ Want to build your own module? See the full schema reference in [`docs/GAME_MODU
 | **Startup** | `get_server_startup` | `servers:startup` | No | Inspect startup command, image & viewable variables |
 | **Startup** | `update_server_variable` | `servers:startup` | Yes | Update a user-editable Egg environment variable |
 | **Network** | `list_server_allocations` | `servers:network` | No | List server IP/port allocations & primary flag |
+| **Admin Lifecycle** | `create_server` | `servers:admin` | Yes | Create a new Pelican server from an Egg & auto-pick a free allocation (Admin) |
 | **Admin Lifecycle** | `update_server_build` | `servers:admin` | Yes | Update server RAM/CPU/disk/slot limits & sync Wings (Admin) |
 | **Admin Lifecycle** | `suspend_server` | `servers:admin` | Yes | Suspend a server & sync Wings (Admin) |
 | **Admin Lifecycle** | `unsuspend_server` | `servers:admin` | Yes | Unsuspend a server & sync Wings (Admin) |
 | **Admin Lifecycle** | `reinstall_server` | `servers:admin` | Yes | Trigger a server reinstall via Wings (Admin) |
 | **Nodes** | `list_nodes` | `nodes:read` | No | List all Wings nodes & capacity (Admin, no daemon tokens) |
 | **Nodes** | `get_node` | `nodes:read` | No | Detailed node capacity & allocation counts (Admin) |
+| **Nodes** | `list_node_allocations` | `nodes:read` | No | List free/assigned IP:port allocations on a node (Admin) |
 | **Eggs** | `list_eggs` | `eggs:read` | No | List installed Pelican Eggs & server counts (Admin) |
 | **Eggs** | `get_egg` | `eggs:read` | No | Egg details, Docker images, startup commands & variables (Admin) |
+| **Eggs** | `import_egg` | `eggs:write` | Yes | Import or update a Pelican/Pterodactyl Egg from HTTPS URL or YAML/JSON (Admin, SSRF-protected) |
 | **Users** | `list_users` | `users:read` | No | List users (Admin, privacy-safe; emails omitted by default) |
 
 ---
